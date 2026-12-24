@@ -2,7 +2,7 @@
 
 **A file system for people and agents, working from the same folders.**
 
-https://github.com/user-attachments/assets/a0f8334e-f7f0-4897-a003-303e0b247dcc
+https://github.com/user-attachments/assets/e2092457-c2bc-4485-9071-14011f73dbc5
 
 For forty years, our folders had one reader: us. We remembered what was
 where. Now there is a second reader. An AI agent can file, search and write

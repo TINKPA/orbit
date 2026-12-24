@@ -1,0 +1,3 @@
+SAMPLE DOCUMENT - synthetic placeholder for a scanned vehicle registration card.
+Registration year: 2026-2027
+Plate: EXAMPLE

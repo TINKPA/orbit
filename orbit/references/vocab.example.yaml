@@ -1,0 +1,97 @@
+# Orbit vocabulary: Vault (VNS) categories and project categories. Copy to
+# the path named by `vocab` in ~/.config/orbit/orbit.yaml (default
+# ~/.config/orbit/vocab.yaml) and edit. This is the only list of either;
+# no other document keeps its own copy. See references/vault.md and
+# references/units.md.
+
+schema_version: 1
+
+format: "YYYY-MM-DD_Category_Entity_description.ext"
+
+# status: active = use for new filings
+#         legacy = exists on disk, never use for new filings
+#                  (give use_instead, or route: money_flow for documents that leave the Vault)
+categories:
+  # Identity
+  ID:             {domains: [Identity], status: active, desc: "Identity card, membership or ID card of any issuer"}
+  Passport:       {domains: [Identity], status: active}
+  Visa:           {domains: [Identity, Legal], status: active, desc: "Visa, entry record, work authorisation card"}
+  Vital:          {domains: [Identity], status: active, desc: "Birth, marriage, household registration"}
+
+  # Assets
+  Deed:           {domains: [Assets], status: active}
+  Title:          {domains: [Assets], status: active}
+  Registration:   {domains: [Assets], status: active, desc: "Vehicle or equipment registration"}
+  Warranty:       {domains: [Assets], status: active}
+
+  # Financial
+  TaxForm:        {domains: [Financial], status: active, desc: "Filed returns and annual tax forms"}
+  CreditReport:   {domains: [Financial], status: active}
+  Statement:      {domains: [Financial], status: active, desc: "Periodic bank, card, brokerage or utility statement"}
+  Receipt:        {domains: [Financial, Assets], status: active, desc: "Proof of payment (set status: legacy, route: money_flow when money_flow.destination is set)"}
+
+  # Legal
+  Contract:       {domains: [Legal], status: active, desc: "Signed agreement"}
+  Notice:         {domains: [Legal, Financial, Academic], status: active, desc: "Official notice from a court, agency or company"}
+  Correspondence: {domains: [Legal], status: active, desc: "Exchange with an institution or counsel; one .eml per message"}
+  Letter:         {domains: [Legal, Medical, Personal], status: active, desc: "A single formal or personal letter"}
+  Application:    {domains: [Legal], status: active, desc: "A filed form, petition or motion"}
+  Response:       {domains: [Legal], status: active, desc: "Reply to a notice or filing"}
+  Record:         {domains: [Legal, Medical, Assets], status: active, desc: "Official record, court order, medical record"}
+  Judgment:       {domains: [Legal], status: active}
+  Evidence:       {domains: [Legal], status: active, desc: "Photos, screenshots, chat logs kept as evidence"}
+  Affidavit:      {domains: [Legal], status: active}
+  Screenshot:     {domains: [Legal], status: legacy, use_instead: Evidence}
+
+  # Academic
+  Transcript:     {domains: [Academic], status: active}
+  Diploma:        {domains: [Academic], status: active}
+  Certificate:    {domains: [Academic], status: active, desc: "Enrollment, completion or test certificate"}
+  Publication:    {domains: [Academic], status: active, desc: "Published version of a paper"}
+
+  # Medical
+  Report:         {domains: [Medical], status: active}
+  Prescription:   {domains: [Medical], status: active}
+
+  # Personal
+  Diary:          {domains: [Personal], status: active}
+  Note:           {domains: [Personal], status: active}
+
+# Valid inside project / area folders, never in the Vault.
+project_only:
+  Draft:    "A working draft of something that will be filed later"
+  Listing:  "Sale projects: listing text or published listing"
+  Shipping: "Sale projects: label, tracking, packing proof"
+
+# Domain -> folder under 00_Vault/. <Person>, <Kind>, <MatterType>, <Entity>
+# are filled in per document.
+domains:
+  Identity:  01_Identity/<Person>/
+  Assets:    02_Assets/<Kind>/
+  Financial: 03_Financial/<Kind>/
+  Legal:     04_Legal/<MatterType>/<Entity>/
+  Academic:  05_Academic/<Person>/
+  Medical:   06_Medical/<Person>/
+  Personal:  07_Personal/<Person>/
+
+legal_matter_types: [Immigration, Contracts, Employment, Litigation, Incidents, Housing]
+
+# Project categories: the token after the year in a project folder name
+# (2026_Research_ExamplePaper). Use a subtype when one fits, else the pillar.
+# workspace: whether the category gets workspace repos (yes / no / optional).
+# The Apple calendar per category is set in orbit.yaml (`calendars`).
+project_categories:
+  Career:   {subtypes: [Internship], workspace: "no", desc: "A bounded stretch of work for someone else"}
+  Legal:    {subtypes: [Litigation, Immigration], workspace: "no", desc: "Courts, government, lawyers"}
+  Asset:    {subtypes: [Sale], workspace: "no", desc: "Buying, keeping, maintaining, selling something of value"}
+  Admin:    {subtypes: [Claim], workspace: "no", desc: "Forms, compliance, customer service"}
+  Research: {subtypes: [], workspace: "yes", desc: "Open questions, experiments, papers"}
+  Dev:      {subtypes: [], workspace: "yes", desc: "Building tools, systems, products"}
+  Academic: {subtypes: [Course], workspace: "optional", desc: "Structured learning with a syllabus"}
+  Event:    {subtypes: [Travel, Creation], workspace: "optional", desc: "Fixed start and end: a trip, a conference, a production"}
+
+# Owner paths for scripts/fs_lint.py (rules: references/vault.md, VNS section).
+lint:
+  protected: []        # root-relative dirs never walked or touched (read-only stores)
+  known_ok: []         # root-relative paths checked by hand: not conflict copies
+  vault_exempt: []     # Vault-relative globs, extra naming exceptions

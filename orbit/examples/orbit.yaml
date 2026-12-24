@@ -1,0 +1,59 @@
+# Orbit configuration, every key set. Reference: references/config.md
+# This user keeps ledgers on a second Mac ("homeserver" in ~/.ssh/config)
+# that stays on and runs the sync job; this laptop sends writes to it
+# (the remote-host add-on). A single-machine user leaves sync_host: local
+# and ek_put_command empty.
+version: 1
+
+root: ~/Documents
+vault: ~/Documents/00_Vault
+inbox_dir: ~/Downloads
+workspace_dir: ~/Developer
+
+homes:
+  - "10_Projects/*"
+  - "20_Areas/*"
+  - "99_Archives/*"
+
+sync_host: homeserver
+ek_put_command: "ssh homeserver 'python3 ~/.orbit/skill/scripts/ek_put.py'"
+push_job: ""
+sync_python: ""
+state_dir: ~/.orbit/ek
+notes_marker: Notes
+ledger_stylesheet: ""
+
+calendars:
+  default: Personal
+  Research: Research
+  Dev: Development
+  Academic: School
+  Course: School
+  Admin: Personal
+  Legal: Personal
+  Asset: Home
+  Career: Work
+  Event: Personal
+reminder_list: Orbit
+
+sync_job:
+  label: com.orbit.ek-sync
+  interval_minutes: 30
+
+area_review: quarterly
+
+vocab: ~/.config/orbit/vocab.yaml
+filings: ~/Documents/.orbit/filings.jsonl
+index_cache: ~/.cache/orbit/vault_index.tsv
+extra_sources: []
+
+money_flow:
+  destination: 00_Vault/03_Financial/Money_Flow
+  exceptions:
+    - kind: account statement
+      to: 00_Vault/03_Financial/Banking
+      category: Statement
+      why: kept as a monthly series per account, not as proof of a payment
+
+addons:
+  remote_host: { enabled: true }

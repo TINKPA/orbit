@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{{STYLESHEET_LINK}}
+<title>people · {{NAME}}</title>
+</head>
+<body>
+<h1>{{NAME}} · people</h1>
+<p>People and organisations this unit involves, one <code>ek-person</code> div each.
+A div holds only a <b>pointer</b> (<code>data-card-uid</code> = the Apple Contacts card's
+iCloud UID), the name when added, and the role in this unit. Phone, e-mail and address
+stay on the card. Change this file only through <code>scripts/people.py</code>. When someone
+is no longer involved, set <code>data-until</code>; never delete a div. Ledger bodies refer
+to a person as <code>@id</code>.</p>
+
+<!-- Template (commented-out divs are not parsed)
+<div class="ek-person" id="{{TAG}}-<person-slug>" data-card-uid="XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX"
+     data-since="YYYY-MM-DD" data-until="">
+  Name As On Card
+  <p>Role in this unit, one sentence.</p>
+</div>
+-->
+
+</body>
+</html>

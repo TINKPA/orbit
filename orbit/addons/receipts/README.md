@@ -20,6 +20,27 @@ Periodic account statements (bank, card, brokerage, utility) may be kept
 in the Vault instead; list such exceptions once in `orbit.yaml`
 (`money_flow.exceptions`), not in prose.
 
+## Who holds the original
+
+One mail has one original. Which side holds it depends on whether the mail
+belongs to a unit (`references/mail.md`, step 2):
+
+| The mail | Original | The service keeps |
+|---|---|---|
+| Belongs to one project or area | The unit's `correspondence/` | Amount, transaction id, Message-ID, file location |
+| Needed by two or more units | The Vault, linked from each (`references/vault.md` section 6) | The same |
+| Belongs to no unit (a meal, a ride) | The service | The original |
+
+- Where a unit or the Vault holds the original, a file the service still
+  needs to work from is a **cache**: it may be deleted at any time and
+  rebuilt from the original, and never counts as a copy of record.
+- To show such a mail the service reads the original, found by Message-ID.
+  The location is a hint: units are renamed and archived.
+- A cached file is deleted only after the original was read back and its
+  Message-ID matches, and the service can show the mail without the cache.
+  Until then it stays.
+- The calendar record names the transaction id; the transaction names the unit.
+
 ## What it needs
 
 - A receipt service with an upload endpoint that accepts images, PDFs and

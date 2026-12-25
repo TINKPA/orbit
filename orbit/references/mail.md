@@ -75,7 +75,8 @@ A thread gets every verdict that applies:
 | The thread is | It goes |
 |---|---|
 | About a matter that has a unit | That unit (steps 3-4) |
-| Proof that money moved | The money-flow destination (`inbox.md` step 4) |
+| Proof that money moved, about a matter that has a unit | Both: the `.eml` to the unit like any other mail (steps 3-4), and that file is the original; the money-flow destination reads it and keeps the amount, the transaction id, the Message-ID and where the file is, not a second original (`addons/receipts/README.md`, "Who holds the original"). The calendar record names the transaction id |
+| Proof that money moved, no unit | The money-flow destination (`inbox.md` step 4), which then holds the original |
 | Carrying a fact (a signed contract, a policy, a certificate) | The attachment to the Vault, linked from the unit; the `.eml` with the unit |
 | About the matters of two or more units | The `.eml` to the Vault (`vault.md` §6), linked from each unit, a calendar record in each |
 | An event or appointment | A calendar record in its unit |

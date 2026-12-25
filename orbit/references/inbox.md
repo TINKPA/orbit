@@ -67,6 +67,8 @@ beats the generic table below. Name the matched home in the report, or say
    Vault folder anyway (account statements kept as a series, fee receipts
    that prove legal status) are listed in `money_flow.exceptions` (or, when that is unset, the
    vocabulary's `routing.money_flow_exceptions`).
+   An **email** about a matter that has a unit is filed with the unit first
+   and that file is the original (`mail.md` step 2).
 2. **A fact about identity, ownership, qualification, a record, a filed
    return?** → `00_Vault`, VNS name, domain folder per `domains:` in the
    vocabulary (see `vault.md`).

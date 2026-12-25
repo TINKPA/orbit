@@ -33,7 +33,7 @@ categories:
   # Legal
   Contract:       {domains: [Legal], status: active, desc: "Signed agreement"}
   Notice:         {domains: [Legal, Financial, Academic], status: active, desc: "Official notice from a court, agency or company"}
-  Correspondence: {domains: [Legal], status: active, desc: "Exchange with an institution or counsel; one .eml per message"}
+  Correspondence: {domains: [Identity, Assets, Financial, Legal, Academic, Medical, Personal], status: active, desc: "Exchange with an institution or counsel; one .eml per message"}
   Letter:         {domains: [Legal, Medical, Personal], status: active, desc: "A single formal or personal letter"}
   Application:    {domains: [Legal], status: active, desc: "A filed form, petition or motion"}
   Response:       {domains: [Legal], status: active, desc: "Reply to a notice or filing"}

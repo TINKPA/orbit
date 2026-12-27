@@ -798,11 +798,15 @@ def test_init_sets_the_head_right_after_a_home_moved(grouped):
         (grouped / EX / "admin" / (w + ".html")).write_text(
             ek_put.skeleton("Example_Area", w, str(grouped / EX / "admin" / (w + ".html"))))
     run(["put", EX + "/admin/reminder.html"], REM.format(id="a-1"))
+    cal = grouped / EX / "admin/calendar.html"
+    cal.write_text(cal.read_text().replace("calendar ledger</h1>", "calendar 台账</h1>"))
     (grouped / EX).rename(grouped / "20_Areas/Finance/Household")
     assert run(["init", "20_Areas/Finance/Household"]) == 0
     t = ledger(grouped, "20_Areas/Finance/Household/admin/reminder.html")
     assert "<title>reminder · Household</title>" in t
     assert "<h1>Household · reminder ledger</h1>" in t
+    assert "<h1>Household · calendar 台账</h1>" in ledger(
+        grouped, "20_Areas/Finance/Household/admin/calendar.html")
     assert 'href="../../../Style/components.css"' in t and 'id="a-1"' in t
     assert run(["init", "20_Areas/Finance/Household"]) == 0
     assert ledger(grouped, "20_Areas/Finance/Household/admin/reminder.html") == t

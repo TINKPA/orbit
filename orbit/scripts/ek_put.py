@@ -2756,8 +2756,9 @@ def _refresh_head(path, home, which):
     label = home_label(home)
     head = re.sub(r"<title>%s · [^<]*</title>" % which,
                   lambda m: "<title>%s · %s</title>" % (which, label), head, count=1)
-    head = re.sub(r"<h1>[^<]* · %s ledger</h1>" % which,
-                  lambda m: "<h1>%s · %s ledger</h1>" % (label, which), head, count=1)
+    # what follows the kind may be in the owner's language: it is kept
+    head = re.sub(r"<h1>[^<]* · (%s\b[^<]*)</h1>" % which,
+                  lambda m: "<h1>%s · %s</h1>" % (label, m.group(1)), head, count=1)
     m = re.search(r'<link rel="stylesheet" href="([^"]*)">\n?', head)
     if m and CFG.ledger_stylesheet and "://" not in m.group(1) and not \
             os.path.exists(os.path.join(os.path.dirname(path), m.group(1))):

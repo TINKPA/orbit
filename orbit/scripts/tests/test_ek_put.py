@@ -717,3 +717,98 @@ def test_the_default_length_note_names_minutes_when_not_whole_hours(monkeypatch)
         "<p>End time not in the source; default 90 minutes.</p>")
     monkeypatch.setattr(ek_put.CFG, "default_event_minutes", 120)
     assert "default 2 hours." in ek_put.length_note()
+
+
+# -- areas in groups, and moving entries between homes ----------------------
+
+EX, OTHER = "20_Areas/Example_Area", "20_Areas/Other_Area"
+
+
+@pytest.fixture
+def grouped(docs, tmp_path, monkeypatch):
+    v = tmp_path / "areas.yaml"
+    v.write_text("groups:\n  Finance:\n    holds: money\nsystem: [Style]\n")
+    c = orbit_config.Config({"root": str(docs), "areas_vocab": str(v),
+                             "ledger_stylesheet": "20_Areas/Style/components.css"})
+    (docs / "20_Areas/Style/components.css").write_text("")
+    (docs / "20_Areas/Finance/Taxes").mkdir(parents=True)
+    monkeypatch.setattr(ek_put, "CFG", c)
+    monkeypatch.setattr(ek_sync, "SCAN_GLOBS", c.scan_globs())
+    return docs
+
+
+def test_an_area_in_a_group_gets_ledgers_and_entries(grouped):
+    assert run(["init", "20_Areas/Finance/Taxes"]) == 0
+    led = "20_Areas/Finance/Taxes/admin/reminder.html"
+    assert 'href="../../../Style/components.css"' in ledger(grouped, led)
+    assert run(["put", led], REM.format(id="tax-a-1")) == 0
+    assert run(["set", "tax-a-1", "data-completed=2026-10-03"]) == 0
+
+
+def test_a_new_area_outside_the_groups_is_refused(grouped, capsys):
+    (grouped / "20_Areas/Garden").mkdir()
+    assert run(["init", "20_Areas/Garden"]) == 1
+    assert "owner's decision" in capsys.readouterr().out
+    assert run(["put", "20_Areas/Garden/admin/reminder.html"], REM.format(id="g-1")) == 1
+    assert run(["init", "20_Areas/Finance"]) == 1
+    assert not (grouped / "20_Areas/Garden/admin").exists()
+    assert not (grouped / "20_Areas/Finance/admin").exists()
+
+
+def test_a_flat_area_that_has_a_ledger_keeps_working(grouped):
+    adm = grouped / EX / "admin"
+    adm.mkdir()
+    (adm / "calendar.html").write_text("<body></body>")
+    assert run(["put", EX + "/admin/reminder.html"], REM.format(id="a-1")) == 0
+
+
+def test_move_takes_the_entry_as_it_is(grouped):
+    src, dest = EX + "/admin/calendar.html", "20_Areas/Finance/Taxes/admin/calendar.html"
+    (grouped / EX / "admin").mkdir()
+    (grouped / src).write_text("<body>\n</body>")
+    for i in ("a-1", "a-2", "a-3"):
+        assert run(["put", src], EVT.format(id=i)) == 0
+    text = ledger(grouped, src).replace('id="a-2"', 'id="a-2" data-uid="U-2"')
+    (grouped / src).write_text(text)
+    a, b = ek_put.div_span(text, "a-2")
+    assert run(["move", "20_Areas/Finance/Taxes", "a-2"]) == 0
+    assert text[a:b] in ledger(grouped, dest)
+    assert ek_put._ids(ledger(grouped, dest)) == ["a-2"]
+    assert ek_put._ids(ledger(grouped, src)) == ["a-1", "a-3"]
+    assert ek_put._kicked[-1] == {"a-2"}
+
+
+def test_move_refuses_all_when_one_entry_cannot_go(docs, capsys):
+    led = EX + "/admin/calendar.html"
+    run(["put", led], EVT.format(id="a-1"))
+    run(["put", led], EVT.format(id="s-1"))
+    p = docs / led
+    p.write_text(p.read_text().replace('id="s-1"', 'id="s-1" data-series-uid="S"'))
+    before = p.read_text()
+    assert run(["move", OTHER, "a-1", "s-1"]) == 1
+    assert run(["move", OTHER, "a-1", "nope"]) == 1
+    assert run(["move", EX, "a-1"]) == 1                # already there
+    assert run(["move", "20_Areas/No_Such", "a-1"]) == 1
+    assert p.read_text() == before and not (docs / OTHER / "admin").exists()
+
+
+def test_init_sets_the_head_right_after_a_home_moved(grouped):
+    (grouped / EX / "admin").mkdir()
+    for w in ("calendar", "reminder"):
+        (grouped / EX / "admin" / (w + ".html")).write_text(
+            ek_put.skeleton("Example_Area", w, str(grouped / EX / "admin" / (w + ".html"))))
+    run(["put", EX + "/admin/reminder.html"], REM.format(id="a-1"))
+    (grouped / EX).rename(grouped / "20_Areas/Finance/Household")
+    assert run(["init", "20_Areas/Finance/Household"]) == 0
+    t = ledger(grouped, "20_Areas/Finance/Household/admin/reminder.html")
+    assert "<title>reminder · Household</title>" in t
+    assert "<h1>Household · reminder ledger</h1>" in t
+    assert 'href="../../../Style/components.css"' in t and 'id="a-1"' in t
+    assert run(["init", "20_Areas/Finance/Household"]) == 0
+    assert ledger(grouped, "20_Areas/Finance/Household/admin/reminder.html") == t
+
+
+def test_groups_are_left_out_of_the_list_of_homes(grouped, capsys):
+    import ek_shared
+    rels = [r for r, _ in ek_shared.home_dirs(ek_put.CFG)]
+    assert "20_Areas/Finance/Taxes" in rels and "20_Areas/Finance" not in rels

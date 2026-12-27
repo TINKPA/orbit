@@ -192,3 +192,51 @@ def test_places_vocab_and_default_event_length(tmp_path):
     d = c.as_dict()
     assert d["places_vocab"] == c.places_vocab
     assert d["default_event_minutes"] == 30
+
+
+AREAS = ("groups:\n  Finance:\n    holds: money\n  Home:\n    holds: things\n"
+         "system: [Logs]\n")
+
+
+def with_areas(tmp_path, text=AREAS):
+    (tmp_path / "areas.yaml").write_text(text)
+    return cfg_from(tmp_path, "root: /r\nareas_vocab: %s\n" % (tmp_path / "areas.yaml"))
+
+
+def test_areas_inside_a_group_are_homes_and_the_group_is_not(tmp_path):
+    c = with_areas(tmp_path)
+    assert c.match_home("20_Areas/Finance/Taxes")
+    assert not c.match_home("20_Areas/Finance")
+    assert not c.match_home("20_Areas/Finance/Taxes/notes")
+    assert not c.match_home("20_Areas/Garden/notes")    # a flat area's folder
+    assert c.match_home("20_Areas/Garden")              # still flat, still read
+    assert os.path.join("/r", "20_Areas/Finance/*/admin/reminder.html") in c.scan_globs()
+
+
+def test_a_new_area_goes_inside_a_listed_group(tmp_path):
+    c = with_areas(tmp_path)
+    assert c.new_area_error("20_Areas/Finance/Taxes") is None
+    assert c.new_area_error("20_Areas/Logs") is None
+    assert "Finance, Home" in c.new_area_error("20_Areas/Garden")
+    assert "Finance, Home" in c.new_area_error("20_Areas/Garden/Roses")
+    assert "is a group" in c.new_area_error("20_Areas/Finance")
+    assert c.new_area_error("10_Projects/2026_Dev_X") is None
+    assert cfg_from(tmp_path, "root: /r\n").new_area_error("20_Areas/Garden") is None
+
+
+@pytest.mark.parametrize("text", [None, "system: [Logs]\n"])
+def test_an_unusable_area_list_stops_instead_of_hiding_areas(tmp_path, text):
+    if text:
+        (tmp_path / "areas.yaml").write_text(text)
+    p = tmp_path / "orbit.yaml"
+    p.write_text("root: /r\nareas_vocab: %s\n" % (tmp_path / "areas.yaml"))
+    with pytest.raises(SystemExit, match="areas_vocab unusable"):
+        orbit_config.load(str(p))
+
+
+def test_the_shipped_example_area_list_parses():
+    d = orbit_config.parse_yaml(open(os.path.join(
+        orbit_config.SKILL_DIR, "references", "areas.example.yaml"),
+        encoding="utf-8").read())
+    assert "Finance" in d["groups"] and d["groups"]["Finance"]["holds"]
+    assert d["system"] == ["Life_Logging"]

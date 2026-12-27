@@ -138,8 +138,11 @@ def home_dirs(cfg):
     """Every home folder of this tree: (path relative to root, absolute)."""
     for pat in cfg.homes:
         for d in sorted(glob.glob(os.path.join(cfg.root, pat))):
+            rel = os.path.relpath(d, cfg.root)
+            if rel in getattr(cfg, "group_dirs", ()):
+                continue                        # a group of areas, not a home
             if os.path.isdir(d) or os.path.islink(d):
-                yield os.path.relpath(d, cfg.root), d
+                yield rel, d
 
 
 def shared_ledgers(cfg):

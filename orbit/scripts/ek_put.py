@@ -22,7 +22,11 @@ Subcommands:
   append <id>                  stdin = <p>…</p> (bare text is wrapped); goes
                                before the div's closing tag, i.e. body only
   set <id> data-x=v [...]      patch attributes on one div (data-uid refused)
-  init <home>                  create both ledgers of a project/area if missing
+  move <home> <id> [<id> ...]  put these entries into that home's ledger as they
+                               are (same id, same Apple item); not for series
+  init <home>                  create both ledgers of a project/area if missing;
+                               after a home was renamed or moved, set the title
+                               and stylesheet link of its ledgers right
   sync <id> [...]              run the push and wait for these ids
   drain                        sync host only: apply the outbox (see below)
   status [<request id>]        outbox health, or the receipt of one request
@@ -227,6 +231,9 @@ def resolve_ledger(arg):
     rel = os.path.relpath(p, ROOT)
     m = LEDGER_RE.match(rel)
     if not m or not CFG.match_home(m.group(1)):
+        why = m and CFG.new_area_error(m.group(1))
+        if why:
+            raise Reject(why)
         raise Reject("not a ledger path: %s (want <home>/admin/reminder.html|"
                      "calendar.html under %s, homes %s)" % (arg, ROOT, CFG.homes))
     _check_home(m.group(1), must_exist=True)
@@ -248,7 +255,8 @@ def _check_home(rel, must_exist):
     if same:
         raise Reject("no home %s: did you mean %s? (names are case-sensitive)"
                      % (rel, os.path.join(os.path.dirname(rel), same[0])))
-    arch = os.path.join("99_Archives", name)
+    # an area out of a group is archived as <Group>_<Area>
+    arch = os.path.join("99_Archives", "_".join(rel.split("/")[1:]))
     if not rel.startswith(arch) and os.path.isdir(os.path.join(ROOT, arch)):
         raise Reject("%s was archived: it is %s now. Write there only if the "
                      "entry belongs to the archive; NOT written" % (rel, arch))
@@ -260,11 +268,23 @@ def _check_home(rel, must_exist):
 def resolve_home(arg):
     """abs path of a project/area root given absolute or relative to root."""
     p = _abs(arg)
+    _check_new_area(p)
     if not CFG.match_home(os.path.relpath(p, ROOT)):
         raise Reject("not a project/area root: %s (homes %s under %s)"
                      % (arg, CFG.homes, ROOT))
     _check_home(os.path.relpath(p, ROOT), must_exist=False)
     return p
+
+
+def _check_new_area(root):
+    """Refuse the first ledger of an area that is not inside a listed group.
+    An area that already keeps a ledger is left as it is."""
+    if any(os.path.exists(os.path.join(root, "admin", w + ".html"))
+           for w in ("reminder", "calendar")):
+        return
+    why = CFG.new_area_error(os.path.relpath(root, ROOT))
+    if why:
+        raise Reject(why)
 
 
 def home_label(home):
@@ -2458,6 +2478,8 @@ def _cmd_put(ledger_arg, text):
                                     [os.path.relpath(f, ROOT) for f, _ in others]))
     home_rel = os.path.relpath(os.path.dirname(os.path.dirname(path)), ROOT)
     created = not os.path.exists(path)
+    if created:
+        _check_new_area(os.path.dirname(os.path.dirname(path)))
     content = skeleton(home, which, path) if created else read_ledger(path)
     expect = _ids(content)
     marks, lines = [], []
@@ -2521,12 +2543,7 @@ def _cmd_put(ledger_arg, text):
                 m = find_div_tag(chunk, div_id)
                 chunk = chunk[:m.start()] + set_tag_attrs(m.group(0), default) \
                     + chunk[m.end():]
-            i = content.rfind("</body>")
-            if i < 0:
-                content = content.rstrip("\n") + "\n\n" + chunk + "\n"
-            else:
-                content = content[:i].rstrip("\n") + "\n\n" + chunk + "\n\n" \
-                    + content[i:]
+            content = _insert(content, chunk)
             expect.append(div_id)
             action = "insert"
             if it["kind"] == "ek-event":
@@ -2546,6 +2563,77 @@ def _cmd_put(ledger_arg, text):
     for ln in lines:
         emit(ln)
     return ids
+
+
+def _insert(content, chunk):
+    """The ledger with one more div at its end."""
+    i = content.rfind("</body>")
+    if i < 0:
+        return content.rstrip("\n") + "\n\n" + chunk + "\n"
+    return content[:i].rstrip("\n") + "\n\n" + chunk + "\n\n" + content[i:]
+
+
+@locked
+def cmd_move(home_arg, ids):
+    """Move entries, byte for byte, into the same ledger of another home. The
+    loop finds the Apple item by id and uid, so nothing changes there. The new
+    place is written before the old one is cleared: a stop in between leaves
+    an id twice, which the loop refuses loudly, never an entry nowhere."""
+    if len(set(ids)) != len(ids):
+        raise Reject("an id appears twice: %s" % ids)
+    texts, sources = {}, {}
+    plan = []
+    for div_id in ids:
+        hits = find_div(div_id)
+        if len(hits) != 1:
+            raise Reject("id %r is in %d ledgers, want exactly one"
+                         % (div_id, len(hits)))
+        src, c = hits[0]
+        span = div_span(c, div_id)
+        if span is None:
+            raise Reject("id %r appears more than once in %s" % (div_id, src))
+        chunk = c[span[0]:span[1]]
+        items = parse_divs(chunk)
+        if len(items) != 1:
+            raise Reject("%s: the entry does not read as one div" % div_id)
+        if is_series_div(items[0]["attrs"]):
+            raise Reject("%s: a series entry and its occurrences stay in one "
+                         "home; not moved" % div_id)
+        dest, home, which = resolve_ledger(os.path.join(
+            home_arg, "admin", os.path.basename(src)))
+        if os.path.abspath(dest) == os.path.abspath(src):
+            raise Reject("%s is already in %s" % (div_id, home_arg))
+        if dest not in texts:
+            if os.path.exists(dest):
+                texts[dest] = read_ledger(dest)
+            else:
+                _check_new_area(os.path.dirname(os.path.dirname(dest)))
+                texts[dest] = skeleton(home, which, dest)
+        sources.setdefault(src, c)
+        plan.append((div_id, src, dest, chunk))
+    want = {d: _ids(t) for d, t in texts.items()}
+    left = {s: _ids(t) for s, t in sources.items()}
+    for div_id, src, dest, chunk in plan:
+        texts[dest] = _insert(texts[dest], chunk)
+        want[dest].append(div_id)
+        a, b = div_span(sources[src], div_id)
+        sources[src] = sources[src][:a].rstrip("\n") + "\n\n" \
+            + sources[src][b:].lstrip("\n")
+        left[src].remove(div_id)
+    for t, ids_ in [(texts[d], want[d]) for d in texts] + \
+            [(sources[s], left[s]) for s in sources]:
+        if sorted(_ids(t)) != sorted(ids_):
+            raise Reject("a ledger would not read back as the same entries (an "
+                         "unclosed tag?): NOT written")
+    for dest, t in texts.items():
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        _write_inplace(dest, t)
+    for src, t in sources.items():
+        _write_inplace(src, t)
+    for div_id, src, dest, _ in plan:
+        emit({"move": div_id, "from": os.path.relpath(src, ROOT),
+              "to": os.path.relpath(dest, ROOT)})
+    return list(ids)
 
 
 def _vocab_on_mount():
@@ -2659,15 +2747,41 @@ def cmd_set(div_id, pairs):
     return [div_id]
 
 
+def _refresh_head(path, home, which):
+    """Title, heading and stylesheet link of a ledger whose home was renamed
+    or moved. Only the lines the skeleton wrote; True when changed."""
+    old = new = read_ledger(path)
+    end = new.find("<!-- template")
+    head, rest = (new, "") if end < 0 else (new[:end], new[end:])
+    label = home_label(home)
+    head = re.sub(r"<title>%s · [^<]*</title>" % which,
+                  lambda m: "<title>%s · %s</title>" % (which, label), head, count=1)
+    head = re.sub(r"<h1>[^<]* · %s ledger</h1>" % which,
+                  lambda m: "<h1>%s · %s ledger</h1>" % (label, which), head, count=1)
+    m = re.search(r'<link rel="stylesheet" href="([^"]*)">\n?', head)
+    if m and CFG.ledger_stylesheet and "://" not in m.group(1) and not \
+            os.path.exists(os.path.join(os.path.dirname(path), m.group(1))):
+        head = head[:m.start()] + _css_link(path) + head[m.end():]
+    new = head + rest
+    if new == old or _ids(new) != _ids(old):
+        return False
+    _write_inplace(path, new)
+    return True
+
+
+@locked
 def cmd_init(home_arg):
     root = resolve_home(home_arg)
     home = os.path.basename(root)
-    made = []
+    made, fixed = [], []
     for which in ("reminder", "calendar"):
         p = os.path.join(root, "admin", which + ".html")
         if ensure_ledger(p, home, which):
             made.append(os.path.relpath(p, ROOT))
+        elif _refresh_head(p, home, which):
+            fixed.append(os.path.relpath(p, ROOT))
     emit({"init": os.path.relpath(root, ROOT), "created": made,
+          "refreshed": fixed,
           "note": None if made else "both ledgers already exist"})
     return []
 
@@ -2991,7 +3105,7 @@ def main(argv=None, stdin=None):
                     or (cmd == "sync" and args)):
                 text = read() if cmd in ("put", "append") else None
                 return cmd_queue(cmd, args, text)
-            if cmd in ("drain", "catchup", "split", "roll"):
+            if cmd in ("drain", "catchup", "split", "roll", "move"):
                 raise Reject("%s runs on the sync host (%s) only"
                              % (cmd, CFG.sync_host))
             print(USAGE, file=sys.stderr)
@@ -3021,6 +3135,8 @@ def main(argv=None, stdin=None):
             ids = cmd_append(args[0], read())
         elif cmd == "set" and len(args) >= 2:
             ids = cmd_set(args[0], args[1:])
+        elif cmd == "move" and len(args) >= 2:
+            ids = cmd_move(args[0], args[1:])
         elif cmd == "init" and len(args) == 1:
             ids = cmd_init(args[0])
         elif cmd == "sync" and args:

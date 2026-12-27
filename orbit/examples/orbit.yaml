@@ -15,6 +15,8 @@ homes:
   - "20_Areas/*"
   - "99_Archives/*"
 
+# areas_vocab: ~/.config/orbit/areas.yaml   # areas in groups; references/areas.example.yaml
+
 sync_host: homeserver
 ek_put_command: "ssh homeserver 'python3 ~/.orbit/skill/scripts/ek_put.py'"
 push_job: ""

@@ -49,7 +49,7 @@ machine, so setup only prints it.
 | `vault` | `<root>/00_Vault` | Vault folder, if it lives elsewhere (e.g. an encrypted volume). |
 | `inbox_dir` | `~/Downloads` | Where new files arrive. |
 | `workspace_dir` | `~/Developer` | Where workspace repos (code, paper, data) live; home shells symlink into it. |
-| `homes` | `[10_Projects/*, 20_Areas/*, 99_Archives/*]` | Globs, relative to `root`, whose matches are homes. A home is any folder with an `admin/` ledger; the sync loop scans `<home>/admin/{calendar,reminder}.html` and nothing deeper. |
+| `homes` | `[10_Projects/*, 20_Areas/*, 99_Archives/*]` | Globs, relative to `root`, whose matches are homes. A home is any folder with an `admin/` ledger; the sync loop scans `<home>/admin/{calendar,reminder}.html` and nothing deeper. With `areas_vocab`, `20_Areas/*` also covers the areas inside each group. |
 
 ### Ledger sync (ek)
 
@@ -65,6 +65,7 @@ machine, so setup only prints it.
 | `push_job` | empty | launchd label of a job that runs `ek_sync.py --push`. Empty: `ek_put.py` runs the push itself as a child process. Set it when the process calling `ek_put.py` has no Calendar / Reminders grant (for example over ssh on a remote sync host). |
 | `outbox` | empty | Folder (relative to `root`, or absolute) through which machines that are not the sync host queue ledger writes; the sync host applies them with `ek_put.py drain` (see `ek.md`, section 7). Empty: such machines are refused. Must be inside the cloud-synced tree. |
 | `homes_vocab` | empty | YAML file saying what a home is for and which title words claim an entry for it (see `ek.md`, "The right home"). Empty: no check. |
+| `areas_vocab` | empty | YAML list of the first-level area groups: `groups:` (name → `holds`, `not`) and `system:` (flat folders allowed beside them). Areas then live in `20_Areas/<Group>/<Area>`, and `ek_put.py` refuses the first ledger of an area anywhere else (`references/units.md`, "Areas on two levels"). Example: `references/areas.example.yaml`. If it is set but cannot be read, every script stops. Empty: areas sit directly in `20_Areas/`. |
 | `places_vocab` | empty | The place book: YAML list of verified places (slug, title, address, lat, lon, aliases, confirmed). Read by `scripts/place.py` and by `ek_put.py` for `data-place` (see `ek.md`, "Places"). Empty: `data-place` is refused. |
 | `default_event_minutes` | `60` | Length given to a timed event written with no end or with end equal to start; `ek_put.py` notes it in the body. |
 | `member_outboxes` | empty | Household owner: list of `{member, path, grants}`. `path` is that member's request folder, `grants` a TSV of `<relpath><TAB><rw\|ro>`; `drain` applies a member's requests to homes granted `rw` only. |

@@ -39,6 +39,8 @@ are listed in the vocabulary file (`project_categories`, see
 **Area:** `PascalCase_Words`, no year, no category: `Finance_Planning`,
 `Health`, `Home_Network`. Name the responsibility, not an event.
 
+With area groups (below) the path is `20_Areas/<Group>/<Area>`.
+
 **Home tag** (ledger id prefix): a short lowercase token unique across
 the whole system (`ex101`, `finplan`). Every ledger id starts with it
 (`ex101-hw3-due-20260915`). Before picking one, grep
@@ -109,6 +111,67 @@ with a pointer to the Vault file or project that holds the evidence. It
 never keeps a hand copy of the ledger's timeline: dates and visits live
 in `admin/calendar.html` and `reminder.html`, which a README copy only
 falls behind. Point to evidence, never copy it.
+
+### Areas on two levels: groups
+
+With more than about ten areas a flat list stops answering "where does this
+go". `areas_vocab` in the config then names a short, closed list of groups:
+`20_Areas/<Group>/<Area>`. Without it areas sit directly in `20_Areas/`,
+and everything else here still holds.
+
+**Seven principles.** They outrank any particular folder: when something
+does not fit, correct the principle or the list first and the folders
+after, never add a special case.
+
+1. **Something with an end is not an area.** It is a project.
+2. **First whose matter it is, then what kind.** Separate households keep
+   separate groups; their money, health and paperwork are never mixed.
+3. **The first level only groups.** The second level is the unit, with the
+   shell and ledgers. A group holds nothing but areas; there is no third
+   level (inside an area there are content folders).
+4. **A name must still be right in thirty years.** Name the lasting
+   responsibility (`Phone`), never a person, brand, employer or event.
+5. **One original per thing.** Where two areas touch, one keeps it and the
+   other has a one-line pointer; official documents stay in the Vault.
+6. **Split only when the rhythm or the rules differ** (yearly tax against
+   monthly spending, a matter with its own confidentiality). Many files
+   alone make a content folder, not a new area.
+7. **Create an area when something is really going on, archive it when it
+   stops.** No empty areas prepared in advance.
+
+**Placing something new.** Ask in order and stop at the first answer:
+
+1. Does it end? → a project.
+2. Whose matter is it? Another household's → that household's group.
+3. Does an existing area cover it? → put it there. Most cases end here.
+4. Does it have its own rhythm or rules? → a new area inside the group
+   whose line in the list fits.
+5. No group fits? → **ask the owner** before adding one, with the reason in
+   writing. Two or three things that do not fit are the sign that the list
+   needs a change; one is not.
+
+**Who may change what:**
+
+| Content | Lives in | Changed by |
+|---|---|---|
+| The principles and steps above | this file | the owner's consent |
+| The groups, one line each: what goes in, what does not | `areas_vocab` | the owner's consent |
+| An area's own rules and folders | that area's `CLAUDE.md` | the agent, reported afterwards |
+
+`20_Areas/CLAUDE.md` only points to these; it never repeats the list. The
+ledger command refuses the first ledger of an area outside a listed group,
+so a new first-level name cannot appear by accident. `system` in the list
+names the few flat folders that run the system itself.
+
+**Splitting or regrouping an area.** Follow
+[Bringing an existing unit in line](#bringing-an-existing-unit-in-line), and:
+
+- Move the folder on the sync host, then `init <new home>`: it corrects the
+  title and stylesheet link of the ledgers that came along.
+- Send entries that belong elsewhere with `move <home> <id> …`. Ids stay
+  as they are, an old prefix included: the Apple item hangs on them.
+- One level deeper means one more `../` in every relative link: Vault
+  links in `admin/`, links in ledger bodies, script paths.
 
 ---
 
@@ -303,14 +366,16 @@ on the card. Ledger bodies refer to a person as `@<id>`.
 
 1. **Infer** the type (default project), year, category and name, the
    Definition of Done and deliverables. Gate quietly: no end → suggest
-   `--type area`; trivial → suggest just doing it.
+   `--type area`; trivial → suggest just doing it. An area goes through
+   the steps in [Areas on two levels](#areas-on-two-levels-groups) first.
 2. **Pick the home tag**; check it is unused.
 3. **Skeleton:** create `<parent>/<Name>/notes/.gitkeep`, then run the
    ledger command's `init <parent>/<Name>` (creates `admin/` with both
    ledgers). Add only the content folders whose content is arriving now.
 4. **`CLAUDE.md` and `README.md`** from `references/templates/`, filling
    `{{NAME}}`, `{{TYPE}}`, `{{CATEGORY}}`, `{{TAG}}`, `{{HOME}}`
-   (`10_Projects/<Name>` or `20_Areas/<Name>`). `## Layout` in
+   (`10_Projects/<Name>`, `20_Areas/<Name>` or, with groups,
+   `20_Areas/<Group>/<Name>`). `## Layout` in
    `CLAUDE.md` lists the content folders just created (none yet is fine).
    The ledgers come only
    from the ledger command's `init`; `templates/admin/people.html` is the
@@ -419,14 +484,16 @@ area (or one) and proposes:
 
 - **Demote** — it has become pure collection → `30_Resources/`.
 - **Retire** — it has stopped → `retire`.
-- **Merge** — it overlaps another; keep one, link from the other.
+- **Merge** — it overlaps another, or stayed thin; keep one, link from the
+  other.
 - **Promote** — part of it has grown a deadline → `init --type project`.
 - **Clean** — empty shells, build junk, misfiled files → Trash or their
   right home.
 
 Each change is a date-only `<tag>-review-YYYYMMDD` record in that area.
 `retire` = the archive steps 1–4 above with "Area retired: <Name>", moving
-`20_Areas/<name>` to `99_Archives/`.
+`20_Areas/<name>` to `99_Archives/` (out of a group:
+`99_Archives/<Group>_<Name>`).
 
 ### `link [name]` (Vault linkage)
 

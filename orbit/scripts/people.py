@@ -171,7 +171,8 @@ def resolve_home(arg):
 
 def all_homes():
     return sorted(d for g in CFG.homes
-                  for d in glob.glob(os.path.join(DOCS, g)) if os.path.isdir(d))
+                  for d in glob.glob(os.path.join(DOCS, g)) if os.path.isdir(d)
+                  and os.path.relpath(d, DOCS) not in getattr(CFG, "group_dirs", ()))
 
 
 def people_path(home):

@@ -1,0 +1,22 @@
+# First-level groups of 20_Areas (config key `areas_vocab`).
+# The rules behind this list: references/units.md, "Areas on two levels".
+# Adding, renaming or dropping a group is the owner's decision.
+schema_version: 1
+
+# group -> holds: what goes in; not: the likely mistake and where that goes
+groups:
+  Finance:
+    holds: "The household's money: spending, investing, taxes"
+    not: "Statements and filed returns (Vault); another household's money"
+  Personal:
+    holds: "Body, status and record of the people in the household"
+    not: "Documents themselves (Vault)"
+  Home:
+    holds: "Things the household owns and runs: vehicles, pets, phone lines"
+    not: "Computers and services (Digital)"
+  Work:
+    holds: "Study, career, research"
+    not: "One course or one job search with an end (project)"
+
+# flat folders beside the groups that run the system itself
+system: [Life_Logging]

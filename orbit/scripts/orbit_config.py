@@ -30,6 +30,7 @@ SKILL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # The domain folder names are part of the Orbit standard, not per-user.
 PROJECTS_DIR = "10_Projects"
+AREAS_DIR = "20_Areas"
 
 DEFAULTS = {
     "version": 1,
@@ -77,6 +78,9 @@ DEFAULTS = {
     "outbox_stale_minutes": 60,
     # what each home is for and which title words claim an entry (ek_shared)
     "homes_vocab": "",
+    # the short, fixed list of first-level area groups (references/units.md,
+    # "Areas on two levels"). Empty: areas sit directly in 20_Areas/.
+    "areas_vocab": "",
     # the household place book: verified places by slug (scripts/place.py)
     "places_vocab": "",
     # a timed event written with no end, or end == start, gets this length
@@ -279,7 +283,15 @@ class Config:
         self.addons_enabled = sorted(
             k for k, v in self.addons.items()
             if isinstance(v, dict) and v.get("enabled") is True)
-        self.homes = [str(h).strip("/") for h in get("homes")]
+        self.areas_vocab = _expand(str(get("areas_vocab") or ""))
+        self.area_groups, self.area_system = self._read_areas()
+        # a group only holds areas, so its children are homes and it is not
+        self.group_dirs = tuple("%s/%s" % (AREAS_DIR, g) for g in self.area_groups)
+        self.homes = []
+        for h in (str(h).strip("/") for h in get("homes")):
+            self.homes.append(h)
+            if h == AREAS_DIR + "/*":
+                self.homes += [g + "/*" for g in self.group_dirs]
         self.sync_host = str(get("sync_host")).strip()
         cals = get("calendars")
         if isinstance(cals, list):          # a plain list: the first is default
@@ -311,6 +323,20 @@ class Config:
         self.owner_notes = [_expand(n) for n in ([notes] if isinstance(notes, str) else notes)]
         self._ek_put_command = str(get("ek_put_command") or "")
         self._sync_python = get("sync_python")
+
+    def _read_areas(self):
+        """({group: {holds, not}}, [flat system areas]) of areas_vocab. A
+        configured but unreadable list raises: without it the loop would
+        silently stop seeing every area inside a group."""
+        if not self.areas_vocab:
+            return {}, []
+        v = read_file(self.areas_vocab)
+        groups = v.get("groups") if isinstance(v, dict) else None
+        if not isinstance(groups, dict) or not groups:
+            raise ValueError("%s has no `groups` mapping" % self.areas_vocab)
+        return ({str(k): (d if isinstance(d, dict) else {})
+                 for k, d in groups.items()},
+                [str(x) for x in v.get("system") or []])
 
     # -- calendars ---------------------------------------------------------
 
@@ -358,14 +384,34 @@ class Config:
 
     def match_home(self, rel):
         """True when `rel` (a path relative to root) is a home: it matches one
-        of the `homes` globs segment by segment (`*` never spans a `/`)."""
+        of the `homes` globs segment by segment (`*` never spans a `/`) and
+        is not a group of areas."""
         parts = [p for p in rel.split("/") if p]
+        if "/".join(parts) in self.group_dirs:
+            return False
         for h in self.homes:
             hp = h.split("/")
             if len(hp) == len(parts) and all(
                     fnmatch.fnmatchcase(a, b) for a, b in zip(parts, hp)):
                 return True
         return False
+
+    def new_area_error(self, rel):
+        """Why a NEW area may not be created at `rel`, or None. Only with
+        areas_vocab: the first level is a closed list the owner changes."""
+        parts = [p for p in rel.split("/") if p]
+        if not self.area_groups or parts[:1] != [AREAS_DIR] or len(parts) < 2:
+            return None
+        listed = ", ".join(self.area_groups)
+        if "/".join(parts) in self.group_dirs:
+            return ("%s is a group, not an area: create %s/<Area>" % (rel, rel))
+        if parts[1] in self.area_groups or (
+                len(parts) == 2 and parts[1] in self.area_system):
+            return None
+        return ("%s: %r is not a first-level area name. A new area goes inside "
+                "one of: %s. Adding a name to that list is the owner's "
+                "decision: ask first (%s)" % (rel, parts[1], listed,
+                                              self.areas_vocab))
 
     # -- the sync host -----------------------------------------------------
 
@@ -429,6 +475,9 @@ class Config:
                 "outbox": self.outbox,
                 "outbox_stale_minutes": self.outbox_stale_minutes,
                 "homes_vocab": self.homes_vocab,
+                "areas_vocab": self.areas_vocab,
+                "area_groups": self.area_groups,
+                "area_system": self.area_system,
                 "places_vocab": self.places_vocab,
                 "default_event_minutes": self.default_event_minutes,
                 "shared_mount": self.shared_mount,
@@ -455,7 +504,11 @@ def load(path=None):
         sys.exit("orbit_config: cannot parse %s: %s" % (path, e))
     if not isinstance(raw, dict):
         sys.exit("orbit_config: %s is not a mapping" % path)
-    return Config(raw, path)
+    try:
+        return Config(raw, path)
+    except (OSError, ValueError) as e:
+        sys.exit("orbit_config: areas_vocab unusable (mount or cloud folder "
+                 "down?): %s" % e)
 
 
 if __name__ == "__main__":

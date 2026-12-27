@@ -127,6 +127,8 @@ in that unit's `CLAUDE.md` under `## Layout`; see `references/units.md`.
   (for example `2026_Research_ExamplePaper`, `2026_Course_EX101`). When it
   ends it is closed out and moved to `99_Archives`.
 - **Area:** keeps going. Named by topic (for example `Finance_Planning`).
+  With `areas_vocab` set, areas sit inside a short fixed list of groups
+  (`20_Areas/<Group>/<Area>`); principles in `references/units.md`.
   Reviewed periodically instead of closed: demote to `30_Resources` if it
   became pure collection, merge into a stronger area if they overlap, spin
   off a project if a deadline appears, retire to `99_Archives` if it stopped.

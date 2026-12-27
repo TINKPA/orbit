@@ -35,7 +35,10 @@ All keys are documented in `references/config.md`.
 - Ledgers live at the home root only. A sub-topic of a home writes into the
   home's ledgers; no ledger is ever opened in a subfolder.
 - The loop scans exactly six globs under `root`:
-  `{10_Projects,20_Areas,99_Archives}/*/admin/{reminder,calendar}.html`.
+  `{10_Projects,20_Areas,99_Archives}/*/admin/{reminder,calendar}.html`,
+  plus `20_Areas/<Group>/*/admin/…` for each group in `areas_vocab`.
+- An entry changes home with `move <home> <id> …`: same text, same id, same
+  Apple item. Never delete a div here and put it there. A series stays.
   Archived homes keep syncing (completion and deletion still flow).
 - What happened is written into the event's body in `calendar.html`. There is
   no separate log file: each home has these two ledgers and nothing else for ek.

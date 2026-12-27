@@ -50,7 +50,7 @@ steps where they differ.
 |---|---|---|
 | `00_Vault/` | Immutable facts, one copy each, VNS names | "A record of who I am, what I own, what I filed?" |
 | `10_Projects/` | Units with an end: `YYYY_Category_Entity_Description` | "Does it end?" |
-| `20_Areas/` | Units with no end: `PascalCase_Words` | "Is it an ongoing responsibility or skill?" |
+| `20_Areas/` | Units with no end: `PascalCase_Words`, inside the groups of `areas_vocab` when set | "Is it an ongoing responsibility or skill?" |
 | `30_Resources/` | Collected outside material, read-only | "Someone else's material I keep for reference?" |
 | `99_Archives/` | Finished projects and retired areas | "Has it stopped?" |
 
@@ -80,7 +80,7 @@ git repo.
 | `scripts/orbit_config.py` | Print the resolved config (step 0) |
 | `scripts/setup.py` | Setup; `--dry-run`, `--install-job`, `--apple --create-calendars`, `--check` |
 | `scripts/apple_setup.py` | Setup's Apple part (run by `setup.py --apple`) |
-| `scripts/ek_put.py` | The only writer of ledgers: `init`, `put`, `append`, `set`, `get`, `sync`; `homes` lists every home and what it is for, `audit` finds entries in the wrong one, events written twice and conflict copies; `untracked` lists hand-made Calendar events no ledger holds, and a `put` with `data-uid` takes one in (`references/ek.md`, "Taking in hand-made events"); a `put` with `data-series-uid` takes a recurring series in as one record-only series entry, `catchup` writes its past occurrences (daily by itself in the reverse job), and `split` then replaces the Apple series with one single event per occurrence, each bound to its div; `roll` keeps a year of singles ahead for a series without an end (daily by itself) (`references/ek.md`, "Series"). Use `ek_put_command` from the config when it is set |
+| `scripts/ek_put.py` | The only writer of ledgers: `init`, `put`, `append`, `set`, `move`, `get`, `sync`; `homes` lists every home and what it is for, `audit` finds entries in the wrong one, events written twice and conflict copies; `untracked` lists hand-made Calendar events no ledger holds, and a `put` with `data-uid` takes one in (`references/ek.md`, "Taking in hand-made events"); a `put` with `data-series-uid` takes a recurring series in as one record-only series entry, `catchup` writes its past occurrences (daily by itself in the reverse job), and `split` then replaces the Apple series with one single event per occurrence, each bound to its div; `roll` keeps a year of singles ahead for a series without an end (daily by itself) (`references/ek.md`, "Series"). Use `ek_put_command` from the config when it is set |
 | `scripts/ek_untracked.py` | Reads Apple Calendar for `untracked`, the intake check and the series catch-up, through the push job; run by `ek_put.py`, not by hand |
 | `scripts/ek_split.py` | The Apple side of `ek_put.py split` and `roll`: backs a series up, makes its single events, removes the series, expands a rule; answered by the push job (or in the daily reverse job), run by `ek_put.py`, not by hand |
 | `scripts/place.py` | The place book (`places_vocab`): `find` (book, series, places already used), `resolve` (Apple Maps, read-only), `add`, `show`. Look a place up before writing an event (`references/ek.md`, "Places") |

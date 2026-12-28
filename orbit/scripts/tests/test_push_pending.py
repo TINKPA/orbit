@@ -82,9 +82,9 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setattr(ek_sync, "_scan_tokens", lambda s, c, i: {})
     monkeypatch.setattr(ek_sync, "_scan_calendar", lambda s, c, i: ({}, []))
     for name in ("delete_pass", "reverse_pass"):
-        monkeypatch.setattr(ek_sync, name, lambda items: set())
+        monkeypatch.setattr(ek_sync, name, lambda items, **kw: set())
     monkeypatch.setattr(ek_sync, "complete_pass", lambda items: None)
-    monkeypatch.setattr(ek_sync, "sync_reminders", lambda items: None)
+    monkeypatch.setattr(ek_sync, "sync_reminders", lambda items, **kw: None)
     monkeypatch.setattr(ek_sync, "orphan_report", lambda claimed: 0)
     out = []
     monkeypatch.setattr(ek_sync, "emit", out.append)

@@ -23,15 +23,16 @@ With no file arguments it scans every ledger under the configured homes.
 Modes:
 
   (default)       both halves, Apple -> ledger first: a manual or periodic run.
-  --reverse-only  Apple -> ledger only: ticks made on a phone and events
-                  dragged in Calendar have no agent behind them, so this half
-                  runs on a timer.
+  --reverse-only  Apple -> ledger only: ticks made on a phone, due dates
+                  changed in Reminders and events dragged in Calendar have no
+                  agent behind them, so this half runs on a timer.
   --push          ledger -> Apple. The ledger wins on the event fields the
                   reverse half normally owns (start / end / calendar /
-                  location / alarms / video call) only for the ids ek_put
-                  wrote since the last push (push-pending.json); every other
-                  event's drag is read back first. ek_put.py runs this right
-                  after every write.
+                  location / alarms / video call) and on a reminder's due
+                  date only for the ids ek_put wrote since the last push
+                  (push-pending.json); every other event's drag and
+                  reminder's new due date is read back first. ek_put.py runs
+                  this right after every write.
   --lock/--unlock hold/release the lock by hand: take it before hand-editing
                   a ledger so a reverse run cannot read Apple's old values
                   back over the edit before `ek_put.py sync <id>` sends it.
@@ -176,13 +177,14 @@ def ledger_lock():
 
 
 # --------------------------------------------------------------------------
-# which events the ledger wins on: the push-pending state
+# which entries the ledger wins on: the push-pending state
 # --------------------------------------------------------------------------
-# Calendar owns an existing event's start / end / calendar; a push must not
-# undo a drag nobody has read back yet. So the ledger wins a push only for the
-# events written through ek_put since the last push that sent them. ek_put
+# Calendar owns an existing event's start / end / calendar, and Reminders an
+# existing reminder's due date; a push must not undo a drag or a new due date
+# nobody has read back yet. So the ledger wins a push only for the entries
+# written through ek_put since the last push that sent them. ek_put
 # records each such id here, under the ledger lock and before the write; a
-# push sends those with the ledger winning, reads every other event back from
+# push sends those with the ledger winning, reads every other entry back from
 # Apple, and clears an id only after it was really sent. Reverse runs hold
 # the listed ids, so a write is never read over before its push.
 #
@@ -190,13 +192,15 @@ def ledger_lock():
 # again while a push runs is not cleared by that push. "complete" is set by
 # the first push that finishes: until then (and when the file is missing or
 # unreadable) earlier unpushed edits cannot be ruled out, and a push falls
-# back to the old rule, the ledger winning for every event.
+# back to the old rule, the ledger winning for every event and reminder.
 
 PENDING_PATH = os.environ.get("EK_SYNC_PENDING") or os.path.join(
     CFG.state_dir, "push-pending.json")
 # the fields a push makes the ledger win on (names as html.parser gives them)
 PUSH_FIELDS = ("data-start", "data-end", "data-calendar",
                "data-structuredlocation", "data-alarms", "data-video-call")
+# the same for a reminder: its due date and the alarm that goes with it
+REMINDER_PUSH_FIELDS = ("data-due", "data-alarms")
 
 
 def load_pending():
@@ -612,9 +616,164 @@ def _ek_alarm_keys(alarms):
     return sorted(keys)
 
 
-def sync_reminders(items):
+# --------------------------------------------------------------------------
+# a reminder's due date: Reminders is authoritative once the reminder exists
+# --------------------------------------------------------------------------
+# Changing a due date in the Reminders app has no agent behind it, exactly
+# like dragging an event in Calendar. The reverse half reads the new date
+# into the div (data-due, and the one alarm that goes with it), and a push
+# does the same for every reminder ek_put has not written since the last
+# push, instead of setting the ledger's older date again. Scope is
+# deliberately narrow: the due date only. A title, an untick or a deletion
+# made in the app is not read back.
+
+
+def _component(v):
+    """One NSDateComponents field as an int, None when it is not set
+    (EventKit answers NSDateComponentUndefined, the largest integer)."""
+    try:
+        v = int(v)
+    except (TypeError, ValueError):
+        return None
+    return v if 0 <= v < 100000 else None
+
+
+def _zone(name):
+    from zoneinfo import ZoneInfo
+    try:
+        return ZoneInfo(name)
+    except Exception:                    # e.g. "GMT+8": not an IANA zone
+        return None
+
+
+def reminder_actual(rem):
+    """The due date Apple has for this reminder, in data-due form; None when
+    it has none.
+
+    data-due names no zone: it is wall-clock time on the sync host. A due
+    date Reminders keeps in another zone (set while travelling) is converted,
+    so the div and its absolute alarm name the same moment.
+    """
+    c = rem.dueDateComponents()
+    if c is None:
+        return None
+    y, m, d = _component(c.year()), _component(c.month()), _component(c.day())
+    if None in (y, m, d):
+        return None
+    hour = _component(c.hour())
+    if hour is None:
+        return {"year": y, "month": m, "day": d}
+    minute = _component(c.minute()) or 0
+    tz = c.timeZone()
+    zone = _zone(str(tz.name())) if tz is not None else None
+    local = _zone(local_tz_name())
+    if zone is not None and local is not None:
+        dt = datetime.datetime(y, m, d, hour, minute,
+                               tzinfo=zone).astimezone(local)
+        y, m, d, hour, minute = dt.year, dt.month, dt.day, dt.hour, dt.minute
+    return {"year": y, "month": m, "day": d, "hour": hour, "minute": minute}
+
+
+def _due_key(due):
+    """A data-due value in comparable form: (y, m, d) for a day, with
+    (h, min) added for a time, None for no due date. A missing minute is 0,
+    so the same moment spelled two ways is not a change."""
+    if not due:
+        return None
+    key = (int(due["year"]), int(due["month"]), int(due["day"]))
+    if "hour" in due:
+        key += (int(due["hour"]), int(due.get("minute", 0)))
+    return key
+
+
+def _due_moment(due):
+    """A timed data-due as an instant on this Mac, in the form an
+    absoluteDate alarm takes (the offset is the one of that date)."""
+    naive = datetime.datetime(*_due_key(due))
+    zone = _zone(local_tz_name())
+    dt = naive.replace(tzinfo=zone) if zone is not None else naive.astimezone()
+    return dt.isoformat(timespec="seconds")
+
+
+def reminder_reverse_changes(attrs, actual):
+    """{field: {"old","new"}} the div adopts from Apple; {} when the due
+    date agrees.
+
+    Only a different due date counts; an alarm changed by itself is not a
+    change. The alarm follows the date: exactly one, at the due moment, when
+    the new due date has a time (the ek-reminder rule), and none left pinned
+    to the old moment when it has not. Relative alarms move by themselves and
+    stay as written, and so does a timed reminder that was kept without one.
+    """
+    old_raw = attrs.get("data-due")
+    old = json.loads(old_raw) if old_raw is not None else None
+    if _due_key(old) == _due_key(actual):
+        return {}
+    compact = lambda v: json.dumps(v, separators=(",", ":"))  # noqa: E731
+    changed = {"data-due": {"old": old_raw, "new": compact(actual)}}
+    alarms_raw = attrs.get("data-alarms")
+    alarms = json.loads(alarms_raw) if alarms_raw is not None else []
+    absolute = any("absoluteDate" in al for al in alarms)
+    timed = lambda due: bool(due) and "hour" in due  # noqa: E731
+    want = None
+    if timed(actual):
+        if absolute or (not alarms and not timed(old)):
+            want = [{"absoluteDate": _due_moment(actual)}]
+    elif absolute:
+        want = []
+    if want is not None and _wanted_alarm_keys(
+            {"data-alarms": compact(want)}) != _wanted_alarm_keys(attrs):
+        changed["data-alarms"] = {"old": alarms_raw, "new": compact(want)}
+    return changed
+
+
+def reminder_read_back(it, rem, hold=False):
+    """Write the due date Reminders has into the div. Returns what happened:
+    None (the div agrees), "updated", "held" (`hold`: the ledger's version is
+    on its way, nothing written), "raced" (written through ek_put since this
+    run read the ledger) or "failed" (the div could not be written). After
+    the last two the caller must not push this reminder: that would set the
+    ledger's older date over the one in Reminders."""
+    a, eid = it["attrs"], it["attrs"]["id"]
+    changed = reminder_reverse_changes(a, reminder_actual(rem))
+    if not changed:
+        return None
+    uid = external_uid(rem)
+    if hold:
+        # "would_adopt", as on an event's hold line: old = the div, new =
+        # Apple, the opposite of the push that is about to happen
+        emit({"kind": "reminder", "id": eid, "action": "reverse-hold",
+              "source_updated": False, "would_adopt": changed, "uid": uid})
+        return "held"
+    updates = {k: v["new"] for k, v in changed.items()}
+    wrote = patch_source_div(it["source"], eid, updates, unless_pending=True)
+    if wrote is None:
+        emit({"kind": "reminder", "id": eid, "action": "reverse-hold",
+              "source_updated": False, "would_adopt": changed, "uid": uid,
+              "note": "written since this run began; its push decides"})
+        return "raced"
+    if not wrote:
+        emit({"kind": "reminder", "id": eid, "action": "reverse-update",
+              "ok": False, "source_updated": False, "changed": changed,
+              "uid": uid, "err": "the div could not be written; the due "
+                                 "date in Reminders is left as it is"})
+        return "failed"
+    a.update(updates)                   # the forward pass sees Apple's truth
+    emit({"kind": "reminder", "id": eid, "action": "reverse-update",
+          "source_updated": True, "changed": changed, "uid": uid})
+    return "updated"
+
+
+def sync_reminders(items, push=False):
+    """Forward pass for reminders. `push` says where the ledger wins on the
+    due date of an existing reminder: True = on every one (the old rule); a
+    set = only on those ids; False = on none. Everywhere else a due date
+    changed in Reminders is read into the div first."""
     if not items:
         return
+
+    def wins(eid):
+        return push is True or (not isinstance(push, bool) and eid in push)
     store, EventKit, spin = _ek()
     cal = ensure_list(store, EventKit)
     lists = reminder_lists(store)
@@ -675,6 +834,11 @@ def sync_reminders(items):
                              "new id"})
                 return
         action = "update" if rem else "create"
+        if rem is not None and not wins(eid) and not rem.isCompleted():
+            # nobody wrote this id since the last push: a due date that
+            # differs was changed in Reminders, and it is the one that stands
+            if reminder_read_back(it, rem) in ("raced", "failed"):
+                return
         # data-list names the list and the ledger decides: a reminder found in
         # another list is moved. Without data-list a new reminder goes to the
         # default list and an existing one stays wherever the user put it.
@@ -734,12 +898,19 @@ def sync_reminders(items):
         rem.setTitle_(with_prefix(it["title"], project_prefix(it["source"])))
         rem.setNotes_(f"ek:{eid}\n{it['source']}#{eid}")
         due = json.loads(a.get("data-due", "null"))
-        if due:
+        have = reminder_actual(rem)
+        if due and _due_key(due) != _due_key(have):
+            # only a different date is set: writing the same one again would
+            # strip the time zone Reminders keeps with a date set in the app
             c = NSDateComponents.alloc().init()
             c.setYear_(due["year"]); c.setMonth_(due["month"]); c.setDay_(due["day"])
             if "hour" in due:
                 c.setHour_(due["hour"]); c.setMinute_(due.get("minute", 0))
             rem.setDueDateComponents_(c)
+        elif not due and have and not isinstance(push, bool) and eid in push:
+            # the due date was taken out through ek_put: take it off in
+            # Reminders too, or the next reverse run would read it back in
+            rem.setDueDateComponents_(None)
         if a.get("data-priority"):
             rem.setPriority_(int(a["data-priority"]))
         # Rewriting identical alarms every run leaves a deleted Alarm record
@@ -1920,8 +2091,11 @@ def reverse_events(items, write_back=True, hold=()):
     return blocked
 
 
-def reverse_pass(items):
-    """Fill data-completed for one-shot reminder divs completed on the Apple side.
+def reverse_pass(items, hold=()):
+    """Fill data-completed for one-shot reminder divs completed on the Apple
+    side, and read a due date changed in Reminders into the divs still open.
+    `hold`: ids written since the last push; their ledger version wins, so no
+    due date is pulled into those divs.
     Returns the set of div ids marked completed (so the forward pass skips them)."""
     rems = [it for it in items if it["kind"] == "ek-reminder"]
     open_ids = {it["attrs"]["id"]: it for it in rems
@@ -1950,7 +2124,13 @@ def reverse_pass(items):
     done_ids = set()
     for eid, it in open_ids.items():
         r = by_token.get(eid)
-        if r is None or not r.isCompleted():
+        if r is None:
+            continue
+        if not r.isCompleted():
+            try:
+                reminder_read_back(it, r, hold=eid in hold)
+            except (KeyError, TypeError, ValueError):
+                pass    # an unreadable data-due: the push reports the div
             continue
         cd = r.completionDate()
         date = (datetime.datetime.fromtimestamp(cd.timeIntervalSince1970())
@@ -2420,14 +2600,16 @@ def _run(mode, files):
     if mode == "reverse":
         # Apple -> ledger only. A div on its way out (data-deleted) is left to
         # the push half, which is the side that removes the Apple item. Ids
-        # written since the last push are held: their push decides.
+        # written since the last push are held (events and reminders alike):
+        # their push decides.
         live = [i for i in items if not i["attrs"].get("data-deleted")]
         st, why = load_pending()
         if st is None and not why.startswith("no state file"):
             emit({"push-state": "unavailable", "ok": True, "why": why,
                   "note": "no write is held this run (old rule)"})
-        reverse_pass(live)
-        reverse_events(live, hold=set(st["ids"]) if st else set())
+        held = set(st["ids"]) if st else set()
+        reverse_pass(live, hold=held)
+        reverse_events(live, hold=held)
         emit({"run": "ok", "mode": mode, "rejected": rejected,
               "records": len(records)})
         return
@@ -2436,14 +2618,15 @@ def _run(mode, files):
         deleted = delete_pass(items)
         items = [i for i in items if i["attrs"]["id"] not in deleted]
         if mode == "full":
-            reverse_pass(items)
+            reverse_pass(items, hold=winners)
         complete_pass(items)
         if winners is True:
             blocked = reverse_events(items, write_back=False)
         else:
             blocked = reverse_events(items, hold=winners)
         sync_reminders([i for i in items if i["kind"] == "ek-reminder"
-                        and not i["attrs"].get("data-completed")])
+                        and not i["attrs"].get("data-completed")],
+                       push=winners)
         evs = [i for i in items if i["kind"] == "ek-event"
                and i["attrs"]["id"] not in blocked]
         sync_events(evs, push=winners)

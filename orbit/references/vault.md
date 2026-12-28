@@ -83,6 +83,9 @@ other financial record. If `money_flow.destination` is set in `orbit.yaml`
 (a folder, or a receipts app from `addons/receipts/`), they go there
 instead, except the kinds listed in `money_flow.exceptions` (or the vocabulary's
 `routing.money_flow_exceptions`).
+That is for proof of payment that belongs to no unit. One that belongs to a
+unit has its original in that unit, and in the Vault only when two or more
+units need it (§6).
 
 ## 3. VNS: the Vault Naming Standard
 

@@ -4,7 +4,8 @@
 
 Core Orbit files every document into the tree. With `receipts`, documents
 whose main job is to **prove that money moved** go to a receipt/expense
-service instead of `00_Vault`. The service keeps the original bytes and
+service instead of `00_Vault`. The service books each one, keeps the original
+of those that belong to no unit ("Who holds the original"), and
 adds extraction (merchant, amount, date), dedup, and reconciliation.
 
 Test: *"proof I paid / money moved" goes to receipts. "A record of who I
@@ -22,22 +23,25 @@ in the Vault instead; list such exceptions once in `orbit.yaml`
 
 ## Who holds the original
 
-One mail has one original. Which side holds it depends on whether the mail
-belongs to a unit (`references/mail.md`, step 2):
+One document has one original. Which side holds it depends on whether it
+belongs to a unit, never on its form: a mail, a scan, a photo and a
+downloaded PDF follow the same rule (`references/mail.md`, step 2;
+`references/inbox.md`, step 4):
 
-| The mail | Original | The service keeps |
+| The document | Original | The service keeps |
 |---|---|---|
-| Belongs to one project or area | The unit's `correspondence/` | Amount, transaction id, Message-ID, file location |
+| Belongs to one project or area | The unit: `correspondence/` for a mail, else the folder its `CLAUDE.md` names | Amount, transaction id, key (Message-ID for a mail, SHA-256 for a file), file location |
 | Needed by two or more units | The Vault, linked from each (`references/vault.md` section 6) | The same |
 | Belongs to no unit (a meal, a ride) | The service | The original |
 
 - Where a unit or the Vault holds the original, a file the service still
   needs to work from is a **cache**: it may be deleted at any time and
   rebuilt from the original, and never counts as a copy of record.
-- To show such a mail the service reads the original, found by Message-ID.
-  The location is a hint: units are renamed and archived.
+- To show such a document the service reads the original, found by its key.
+  The location is a hint: units are renamed and archived. A service that can
+  find originals by Message-ID only keeps its file of every other kind.
 - A cached file is deleted only after the original was read back and its
-  Message-ID matches, and the service can show the mail without the cache.
+  key matches, and the service can show the document without the cache.
   Until then it stays.
 - The calendar record names the transaction id; the transaction names the unit.
 
@@ -73,8 +77,9 @@ Off: money-flow documents are filed into the Vault like any other record.
 ## Where it hooks into core
 
 - **`references/inbox.md`, "classify" step.** Rule 1 becomes: primary job is proof of
-  payment → receipts (unless listed in `money_flow.exceptions`).
-- **`references/inbox.md`, "place" and "verify".** Upload the original only; the service
+  payment → receipts (unless listed in `money_flow.exceptions`); the original
+  is filed in its unit first when it has one.
+- **`references/inbox.md`, "place" and "verify".** Upload the original's exact bytes, nothing rendered; the service
   is the only extractor, the client never parses fields. Wait for a
   terminal ingest status; record the transaction id (or "dedup") in the
   filing log entry (`kind: money-flow`, `mf_id`, `mf_status`).

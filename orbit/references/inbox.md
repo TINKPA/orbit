@@ -67,8 +67,12 @@ beats the generic table below. Name the matched home in the report, or say
    Vault folder anyway (account statements kept as a series, fee receipts
    that prove legal status) are listed in `money_flow.exceptions` (or, when that is unset, the
    vocabulary's `routing.money_flow_exceptions`).
-   An **email** about a matter that has a unit is filed with the unit first
-   and that file is the original (`mail.md` step 2).
+   **When step 3 matched a home, the original goes there first**, whatever
+   its form (mail, scan, photo, PDF): in the folder its `CLAUDE.md` names, or
+   in the Vault, linked from each, when two or more homes need it. The
+   destination then reads that file and books it; its own file is a cache
+   (`addons/receipts/README.md`, "Who holds the original"). With no home, the
+   destination holds the original.
 2. **A fact about identity, ownership, qualification, a record, a filed
    return?** → `00_Vault`, VNS name, domain folder per `domains:` in the
    vocabulary (see `vault.md`).
@@ -78,7 +82,7 @@ beats the generic table below. Name the matched home in the report, or say
 4. **External material being collected?** → `30_Resources/<kind>/`.
 5. **Unsure?** → skip-and-ask (below).
 
-Test: "proof I paid" → money-flow; "a record of who I am / what I own" →
+Test: "proof I paid" → money-flow (the home first, when there is one); "a record of who I am / what I own" →
 Vault. Seams: a medical bill is money-flow, a medical report is Vault; a
 registration fee is money-flow, the registration card is Vault.
 
@@ -98,6 +102,9 @@ uv run scripts/filing.py lookup --origin ID   # same item, other bytes (e.g. a m
 - **`filed-before-now-missing`:** the log has it, but no copy is at the logged
   path, in the Vault or in the money-flow store. Not a duplicate: look at where
   the log says it went (an archived unit, a withdrawn filing) before deciding.
+- **A hit only in the money-flow store** for a payment that belongs to a home:
+  that copy is not the original. File the original in the home, then record it
+  with the existing `mf_id`; do not upload again.
 - **Near duplicate** (same identifiers, different bytes: a rescan, a newer
   version): a question for the user, not a guess. Also grep the Vault by
   date + entity and by identifiers, which the hash cannot see.
@@ -147,7 +154,7 @@ uv run scripts/filing.py log --days 7
 | `dest` | Absolute or `~` path; for an external money-flow tool, its name |
 | `sha256` | Required for anything kept |
 | `origin_id` | Optional stable id from the source (mail Message-ID) |
-| `mf_id` / `mf_status` | External money-flow tool only: its record id, or `dedup` / `near_dup` |
+| `mf_id` / `mf_status` | External money-flow tool only: its record id, or `dedup` / `near_dup`. A payment whose original is in a home or the Vault is one line: `kind` and `dest` say where the original is, `mf_id` which transaction booked it |
 | `project`, `ledger_id` | The matched home and its calendar record |
 | `note` | ≤ 200 chars; the story goes in the home's calendar record |
 

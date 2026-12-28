@@ -38,7 +38,9 @@ Nothing lives loose at the top of a domain: every file sits in a subfolder.
 Ask in order; the first yes decides.
 
 1. **Is it proof that money moved?** (receipt, paid bill, invoice, refund)
-   Send it to the money-flow destination, not the Vault. See below.
+   Its original follows its matter: with the one unit it belongs to, in the
+   Vault when two or more units need it, at the money-flow destination when
+   it belongs to none. See below.
 2. **Is it a fact?** A record of who someone is, what they own, what they
    are qualified for, what was filed or signed.
    **Fact vs. creation:** facts go to `00_Vault`; anything still being
@@ -60,8 +62,12 @@ Ask in order; the first yes decides.
 ### Money-flow rule (configurable)
 
 Money-flow documents are receipts and other proof of payment. They are not
-facts about identity or ownership, so by default they do not go in the
-Vault. Where they go is set in `orbit.yaml` under `money_flow`:
+facts about identity or ownership. **One that belongs to a unit has its
+original there**, whatever form it came in (mail, scan, photo, PDF); one
+that two or more units need has it in the Vault, linked from each. The
+destination then only books it (`addons/receipts/README.md`, "Who holds the
+original"). One that belongs to no unit goes to the destination, set in
+`orbit.yaml` under `money_flow`:
 
 - `destination`: a folder, or an external receipts app supplied by the
   `receipts` add-on. Unset (the default): they are filed in the Vault under
@@ -72,7 +78,7 @@ Vault. Where they go is set in `orbit.yaml` under `money_flow`:
   periodic account statements kept as a series, or a government fee receipt
   that serves as evidence of legal status.
 
-Test: "proof I paid, money moved" goes to the money-flow destination; "a
+Test: "proof I paid, money moved" is money-flow (its unit first, else the destination); "a
 record of who I am, what I own, what I am qualified for, a filed return or a
 credit report" goes to the Vault. Add or retire an exception in the config,
 not in prose.

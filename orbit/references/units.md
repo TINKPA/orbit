@@ -415,7 +415,7 @@ non-conforming unit into the shell.
    | Queues, dry-runs, check screenshots | a job folder while live; `archive/` or Trash when done |
    | Build output, dependencies, large data | out of the shell (workspace repo, Trash if regenerable) |
    | Contracts, case paperwork | `admin/` unless a content folder fits |
-   | Proof of payment | the money-flow destination (`references/vault.md`) |
+   | Proof of payment | stays in this unit, in a content folder (`receipts/`, `evidence/`, `correspondence/` for mail); the money-flow destination books it (`addons/receipts/README.md`) |
    | Dead ends, superseded material | `archive/<YYYY-MM-DD>_<reason>/` |
 
    Rename records to the Vault naming scheme.

@@ -116,7 +116,7 @@ category list itself is `project_categories` in the vocabulary file.
 | `subscriptions` | `<root>/.orbit/subscriptions.jsonl` | Append-only log of the user's keep / read / unsubscribe decisions on list mail (`scripts/subscriptions.py`). One per person: each decides about their own mailboxes. |
 | `index_cache` | `~/.cache/orbit/vault_index.tsv` | Rebuildable index of Vault files (hash, path). |
 | `extra_sources` | `[]` | Extra intake source names an add-on registers (core: downloads, desktop, mail-eml, portal-download, chat-text, url, in-place). |
-| `money_flow.destination` | unset | Where proof-of-payment documents (receipts, paid bills, invoices) go instead of the Vault: a folder, or `receipts` for the receipts add-on. Unset: they are filed in the Vault under `03_Financial/` like any other financial record. A plain string is read as the destination. |
+| `money_flow.destination` | unset | Where proof-of-payment documents (receipts, paid bills, invoices) that belong to no unit go instead of the Vault, and what books those that do belong to one: a folder, or `receipts` for the receipts add-on. Unset: they are filed in the Vault under `03_Financial/` like any other financial record. A plain string is read as the destination. |
 | `money_flow.exceptions` | `[]` | Kinds that stay in a Vault folder anyway; each entry has `kind`, `to`, `category`, `why`. Unset: the vocabulary's `routing.money_flow_exceptions`, if it has one, so several people sharing one vocabulary keep one list. Keep the list in exactly one of the two places. |
 | `money_flow.uploads_dir` | — | Folder of the receipts app's originals, named by SHA-256, so dedup can see them. |
 

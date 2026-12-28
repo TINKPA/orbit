@@ -118,6 +118,9 @@ id. Never edit a ledger file directly.
   then trash the original.
 - Never edit a file in the Vault. A file you are unsure about stays where
   it is and becomes a question for the user (skip and ask).
+- An app is intake, not a home: finished files (recordings, scans, exports)
+  are filed and then cleared from it; live collections stay in it with no
+  second copy; a backup is not a home (`references/structure.md`).
 - A unit may symlink into the Vault (relative links); a unit never links
   to another unit. Shared material belongs in the Vault.
 - Inside a unit only the shell is fixed. Place a file by the unit's

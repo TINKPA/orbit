@@ -153,7 +153,7 @@ uv run scripts/filing.py log --days 7
 | `kind` | `vault` / `money-flow` / `project` / `area` / `resource` / `trash` / `skip` |
 | `dest` | Absolute or `~` path; for an external money-flow tool, its name |
 | `sha256` | Required for anything kept |
-| `origin_id` | Optional stable id from the source (mail Message-ID) |
+| `origin_id` | Stable id from the source (mail Message-ID, a recording's UUID). Required in practice for a source that keeps its copy: it is what stops a second filing |
 | `mf_id` / `mf_status` | External money-flow tool only: its record id, or `dedup` / `near_dup`. A payment whose original is in a home or the Vault is one line: `kind` and `dest` say where the original is, `mf_id` which transaction booked it |
 | `project`, `ledger_id` | The matched home and its calendar record |
 | `note` | ≤ 200 chars; the story goes in the home's calendar record |
@@ -212,7 +212,9 @@ add-ons under `addons/`. An add-on that brings a source:
 1. documents where it fetches from, how it verifies the bytes (download
    twice and compare SHA-256 where the source allows), and what happens to
    the original afterwards (shared sources are never touched without the
-   owner's say-so);
+   owner's say-so). One of three (`structure.md`, "Apps are intake, not
+   homes"): **cleared** after the filed copy is verified, **stays** because
+   the app is that kind's home, or **cache** when it cannot be cleared;
 2. registers its source name in `orbit.yaml`:
 
    ```yaml

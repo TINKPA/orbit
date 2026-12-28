@@ -7,8 +7,12 @@ source, plus history lookups ("who said what, when") for the context step.
 
 | Source | How it is read | After filing, the original |
 |---|---|---|
-| `wechat-archive` | A local chat-archive service exposes decrypted history over a localhost HTTP API (by time, talker, keyword); file attachments are read from the WeChat file folder | never touched (the archive is append-only) |
-| `telegram` | Files a bot received, read from the bot gateway's cache folder | left alone |
+| `wechat-archive` | A local chat-archive service exposes decrypted history over a localhost HTTP API (by time, talker, keyword); file attachments are read from the WeChat file folder | never touched (the archive is append-only); a cache |
+| `telegram` | Files a bot received, read from the bot gateway's cache folder | left alone; a cache |
+
+Only attachments worth keeping are filed. The filed copy is then the
+original, and the chat app's own copy a cache (`references/structure.md`,
+"Apps are intake, not homes").
 
 GUI control of the chat apps (sending, scrolling) is out of scope here;
 reading is enough for the inbox.

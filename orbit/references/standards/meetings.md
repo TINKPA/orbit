@@ -29,8 +29,11 @@ name, a term-normalisation table, and a list of passages kept verbatim.
   written style, false starts and repeats.
 - Anything inaudible or uncertain: mark `[?raw: …]` holding the original ASR
   text. Do not guess.
-- After correction, the raw export from the meeting tool goes to the Trash;
-  the transcript is the only evidence kept.
+- After correction, the raw text (ASR output, the meeting tool's export) goes
+  to the Trash; the transcript is the only text kept as evidence. A
+  recording of the meeting is not raw text: its original stays in the
+  unit's `recordings/`, and the transcript's header names that file, never
+  a path inside an app.
 - Once reviewed, edit only to fix correction errors.
 
 Pass: every sentence in the minutes can be traced here (except post-meeting

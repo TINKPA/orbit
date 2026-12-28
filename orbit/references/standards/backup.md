@@ -21,6 +21,12 @@ Data that exists in fewer than two places does not exist.
   Apple Calendar and Reminders are a synced view and are not backed up on
   their own.
 
+- **A backup is not a home.** It exists to restore from: nothing links to
+  it, and a file that is only there is not filed.
+- Live collections whose home is an app (a photo library, notes) are outside
+  the root. Each needs a named backup: an app's cloud sync alone repeats a
+  deletion everywhere.
+
 ## Priority
 
 | P | Domain | Why |

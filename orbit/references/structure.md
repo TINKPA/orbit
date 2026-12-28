@@ -59,6 +59,30 @@ Ask in order; the first yes decides.
 6. **None of the above, or unsure?** Leave it where it is and ask
    (skip-and-ask, below).
 
+### Apps are intake, not homes
+
+An app is where a thing is captured, not where it is kept. The test is about
+the **kind** of thing, not the single item: does this kind go on being
+sorted and changed inside the app?
+
+| Kind | Home | The app's copy |
+|---|---|---|
+| **Finished files**: recordings, scans, exported PDFs, and photos of a document, ticket, receipt or piece of evidence | The unit, area or Vault folder the questions above give | Cleared once the filed copy is verified, where the owner has turned that on (`addons/apple-sources/README.md`) |
+| **Live collections**: a photo library, the text of notes | The app | Is the original. No second exported copy, only backup |
+| **Finished files the app cannot let go of**: chat attachments | The filed copy | A cache: never linked to, never counted as filed |
+
+- Calendar, reminders and contacts are not live collections of their app: the
+  ledgers are the home of dated entries (`references/ek.md`), and contacts
+  belong to the people store when there is one.
+- A live item that a unit needs as a record (a note a closing project relied
+  on) has become finished: file it, and the filed copy is the original.
+- File the original bytes. A converted or joined version is a derivative
+  beside it, never a replacement.
+- **A backup is not a home.** Nothing links to one, and being in one does
+  not count as filed.
+- The receipts service is not an app in this sense: it is the money-flow
+  destination (below).
+
 ### Money-flow rule (configurable)
 
 Money-flow documents are receipts and other proof of payment. They are not
@@ -166,15 +190,16 @@ in that unit's `CLAUDE.md` under `## Layout`; see `references/units.md`.
 ## Flow
 
 ```text
-inbox ──► 10_Projects / 20_Areas ──► 00_Vault        (final facts)
-  │                │
-  │                └──────────────► 99_Archives      (closed / retired)
-  ├──► 00_Vault          (a fact that arrives finished)
-  ├──► 30_Resources      (collected material)
-  └──► money-flow destination
+inbox, apps ──► 10_Projects / 20_Areas ──► 00_Vault        (final facts)
+         │                │
+         │                └──────────────► 99_Archives      (closed / retired)
+         ├──► 00_Vault          (a fact that arrives finished)
+         ├──► 30_Resources      (collected material)
+         └──► money-flow destination
 ```
 
-1. Everything new lands in the inbox.
+1. Everything new lands in the inbox, or is collected from the app that
+   captured it.
 2. Inbox processing routes each file by the decision questions and leaves
    the inbox empty except for files waiting on a question.
 3. Active work happens in a project or area.

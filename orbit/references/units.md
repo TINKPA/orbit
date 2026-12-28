@@ -475,6 +475,8 @@ what was trashed) and the checks `find . -type d -empty`,
    of `calendar.html` (moving while sync is still delivering creates a
    conflict copy): `mv <root>/10_Projects/<name> <root>/99_Archives/`.
    Ledgers in `99_Archives/` keep syncing, without the title prefix.
+   An archived unit still takes a late original (a recording, a receipt)
+   that belongs to it, with a dated line in its `admin/calendar.html`.
 
 ### `review [name]` and `retire <name>` (areas)
 
@@ -544,7 +546,9 @@ repos only (that part is fixed, see [Workspace repos](#workspace-repos)).
 | Career | `onboarding/`, `deliverables/`, `handover/` | — |
 
 Any category: `docs/` (living documents), `review/` or `qa/` (working
-queues), `correspondence/` (mail as received).
+queues), `correspondence/` (mail as received), `recordings/` (audio and
+video as recorded, `YYYY-MM-DD_HHMM_<topic>.<ext>`, original bytes; a
+converted copy keeps the name with a suffix; the transcript goes to `notes/`).
 
 Where category facts go: key dates, schedules, roadmaps and logs → the
 ledgers; people → `people.html`; case numbers and retention policy →

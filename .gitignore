@@ -1,0 +1,6 @@
+# Left behind by running the scripts and their tests.
+__pycache__/
+.pytest_cache/
+
+# Finder metadata (the skill is used and edited on macOS).
+.DS_Store

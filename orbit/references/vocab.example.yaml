@@ -56,6 +56,7 @@ categories:
   # Personal
   Diary:          {domains: [Personal], status: active}
   Note:           {domains: [Personal], status: active}
+  Meeting:        {domains: [Legal, Academic, Medical, Personal], status: active, desc: "A recorded meeting two or more units need: the recording and its reading text"}
 
 # Valid inside project / area folders, never in the Vault.
 project_only:

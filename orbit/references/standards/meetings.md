@@ -84,7 +84,7 @@ The abstract:
 
 - One paragraph of prose under `## Abstract` (in the text's own language; a
   Chinese text uses `## 摘要`), right after the header lines. No list, no
-  timestamps, about 150 to 250 words.
+  timestamps, about 150 to 250 words (a Chinese text: 400 to 700 characters).
 - It is the way in, not a record: a reader who stops after it knows what the
   meeting was for and how it came out, and whether to read on.
 - Written last, from the finished text. Every statement in it is in the body

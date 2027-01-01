@@ -236,6 +236,7 @@ Ask what will happen to the file next, not what category the project is:
 | **Received material** | Someone else made it; it is kept as it arrived (mail, a handout, their paper, a record from an office) | a content folder named for what it is (`correspondence/`, `records/`, `papers/`) |
 | An **output** | It was sent or submitted to someone | a content folder (`submissions/`, `filings/`), named with the date it went out |
 | **Working material** | A queue to work through, a dry-run, a scratch export, screenshots taken to check something | a content folder named for the job (`review/`, `qa/`); goes to `archive/` or the Trash when the job is done |
+| A **recorded meeting** | It was recorded; the recording and its reading text stay together | `meetings/` (`references/standards/meetings.md`) |
 | **Generated or heavy** | A tool can make it again, or it is large | not in the shell: a workspace repo or its ignored folders (below) |
 
 A file that is two of these is two files: the dated decision in `notes/`,
@@ -248,10 +249,10 @@ gets its date and kind and stops changing.
 `notes/` is not the default destination. A file belongs there only when
 all three hold: the owner or the agent wrote it, it has a date, and it
 will not be edited after that day (a correction is a new note that names
-the old one). Meeting minutes and transcripts, experiment write-ups,
-analyses, call logs, session logs and literature notes are records.
-A runbook, the current design, a to-review list, a screenshot folder and
-a received `.eml` are not.
+the old one). Experiment write-ups, analyses, call logs, session logs and
+literature notes are records. A runbook, the current design, a to-review
+list, a screenshot folder, a received `.eml` and a recorded meeting's
+reading text are not.
 
 ### 3. The current version is findable without reading dates
 
@@ -313,9 +314,9 @@ little gain. So:
 
 - Name: `YYYY-MM-DD_<kind>_<kebab-topic>.md`. The date is the day the
   thing happened or was written.
-- Kinds: `meeting`, `log`, `experiment`, `analysis`, `literature`,
-  `review`, `plan`, `lab-note`, `pitch`, `proposal`, `transcript`,
-  `retrospective`, and `note` when nothing more specific is true. Pick the
+- Kinds: `log`, `experiment`, `analysis`, `literature`, `review`, `plan`,
+  `lab-note`, `pitch`, `proposal`, `transcript`, `retrospective`, and
+  `note` when nothing more specific is true. Pick the
   most specific; a new kind is fine when none fits: one lowercase word or
   kebab phrase.
 - A multi-file note is a dated folder with the same pattern
@@ -546,9 +547,12 @@ repos only (that part is fixed, see [Workspace repos](#workspace-repos)).
 | Career | `onboarding/`, `deliverables/`, `handover/` | — |
 
 Any category: `docs/` (living documents), `review/` or `qa/` (working
-queues), `correspondence/` (mail as received), `recordings/` (audio and
-video as recorded, `YYYY-MM-DD_HHMM_<topic>.<ext>`, original bytes; a
-converted copy keeps the name with a suffix; the transcript goes to `notes/`).
+queues), `correspondence/` (mail as received), `meetings/` (a recorded
+meeting's recording and its reading text under one name, one subfolder per
+recurring series; `references/standards/meetings.md`), `recordings/` (audio
+and video as recorded that is not a meeting,
+`YYYY-MM-DD_HHMM_<topic>.<ext>`, original bytes; a converted copy keeps the
+name with a suffix; the transcript goes to `notes/`).
 
 Where category facts go: key dates, schedules, roadmaps and logs → the
 ledgers; people → `people.html`; case numbers and retention policy →

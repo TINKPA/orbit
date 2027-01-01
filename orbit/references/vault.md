@@ -237,6 +237,27 @@ identical prefix so the two sort together.
 - Meeting notes of advice received orally are filed the same way under
   `07_Personal/<Owner>/`.
 
+**Recorded meetings: the recording and its reading text.** A recorded
+meeting normally stays in its unit's `meetings/` folder. It comes to the
+Vault only when it is about the matters of two or more units (§6), and is
+then linked from each.
+
+- Both files take one VNS name, category `Meeting`, Entity = the other
+  party or the group that met, and differ only in extension:
+
+```text
+2026-11-04_Meeting_ExampleLab_benchmark_and_budget.m4a
+2026-11-04_Meeting_ExampleLab_benchmark_and_budget.md
+```
+
+- They go in the domain the meeting's subject gives (§2); when none fits,
+  `07_Personal/<Owner>/`.
+- How the reading text is written, and what goes into the ledgers, is in
+  `references/standards/meetings.md`.
+- The `## My notes` section at the end of a reading text is the owner's and
+  keeps growing after filing. It is the one part of a Vault file that is
+  added to; everything above it is immutable like any other Vault file.
+
 ## 6. Vault and projects
 
 Three layers, three roles:

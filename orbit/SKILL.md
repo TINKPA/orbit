@@ -104,7 +104,8 @@ id. Never edit a ledger file directly.
 | Vocabulary (Vault and project categories) | `references/vocab.example.yaml` |
 | Inbox pipeline, dedup, money-flow routing | `references/inbox.md` |
 | Ledger format, ids, sync, verdicts | `references/ek.md` |
-| Logging work and meetings | `references/log.md`, `references/standards/meetings.md` |
+| Logging work | `references/log.md` |
+| A recorded meeting: recording, reading text, to-dos, calendar event | `references/standards/meetings.md` |
 | Sweeping the mailbox | `references/mail.md` |
 | Picking up a reminder | `references/pickup.md` |
 | Every config key | `references/config.md` |

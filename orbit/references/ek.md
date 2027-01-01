@@ -42,6 +42,8 @@ All keys are documented in `references/config.md`.
   Archived homes keep syncing (completion and deletion still flow).
 - What happened is written into the event's body in `calendar.html`. There is
   no separate log file: each home has these two ledgers and nothing else for ek.
+  A recorded meeting is the one exception: its event's body holds only the
+  path of its reading text (`references/standards/meetings.md`).
 - A new ledger is created from the skeleton by `ek_put.py` (on `put` to a
   missing ledger, or `init <home>`). Never invent another layout.
 

@@ -87,7 +87,7 @@ Body rules:
   happened and what was decided; the user's own "I think / I decided" stays as
   said. Keep every point the user made; add nothing, do not summarise away
   content.
-- When the details live in a file in the unit (minutes, guide, CSV), write the
+- When the details live in a file in the unit (a guide, a CSV), write the
   conclusion and numbers and name the file; do not copy the list.
 - No emotions unless asked; if added, mark them as a guess.
 - Only real facts that matter: no housekeeping, no edit history.
@@ -100,15 +100,17 @@ Body rules:
 - No false precision: timed only when the exact times are known; otherwise a
   date or month.
 
-### Meetings with a transcript: three layers
+### Recorded meetings
 
-A recorded meeting (advisor, group, interview) is kept in three layers:
-transcript, minutes, then the meeting's `ek-event` body. The rules for each
-are in `references/standards/meetings.md`. Stop after each step and let the
-user check it; never write the calendar body before both earlier layers are
-confirmed. Commitments from minutes do not become reminders.
+A recorded meeting (advisor, group, interview) keeps two files in the unit's
+`meetings/` folder: the recording and its reading text. The rules are in
+`references/standards/meetings.md`. Its `ek-event` is the exception to the
+body rules above: the body is one `<p>` holding the reading text's path
+relative to the root, and nothing from the meeting's content. Write it after
+the user has confirmed the reading text. To-dos marked in the reading text
+become reminders (section 4).
 
-A meeting without a transcript (only the user's account) is logged as normal
+A meeting without a recording (only the user's account) is logged as normal
 narrative.
 
 ## 4. Dated to-dos become ek items

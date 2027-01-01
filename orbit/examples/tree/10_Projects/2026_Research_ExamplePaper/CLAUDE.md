@@ -6,7 +6,7 @@ History and decisions: `admin/calendar.html`. Open deadlines:
 
 ## Layout
 
-- `notes/` — dated records (meetings, experiments, literature notes)
+- `notes/` — dated records (experiments, analyses, literature notes)
 - `admin/` — ledgers, people, Vault links
 - `code/`, `paper/` — symlinks to the workspace repos below, nothing else
 

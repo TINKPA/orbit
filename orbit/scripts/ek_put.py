@@ -835,10 +835,17 @@ def mark_for_push(ids):
                      % e)
 
 
-def push_fields_differ(old, new):
-    """True when a push would send something new for an existing event."""
+def push_fields(kind):
+    """The fields Apple owns on an existing entry of this kind, where only a
+    write through ek_put makes the ledger win the next push."""
+    return ek_sync.PUSH_FIELDS if kind == "ek-event" \
+        else ek_sync.REMINDER_PUSH_FIELDS
+
+
+def push_fields_differ(old, new, kind="ek-event"):
+    """True when a push would send something new for an existing entry."""
     norm = lambda v: (v or "").strip()  # noqa: E731
-    return any(norm(old.get(f)) != norm(new.get(f)) for f in ek_sync.PUSH_FIELDS)
+    return any(norm(old.get(f)) != norm(new.get(f)) for f in push_fields(kind))
 
 
 # --------------------------------------------------------------------------
@@ -2538,10 +2545,11 @@ def _cmd_put(ledger_arg, text):
             content = content[:span[0]] + chunk + content[span[1]:]
             action = "replace"
             # only a changed time / calendar / alarm / location / video call
-            # makes the ledger win: a get-edit-put of the title must not undo
-            # a drag made in Calendar since the get
-            if it["kind"] == "ek-event" and push_fields_differ(
-                    old_attrs, dict(new_attrs, **kept)):
+            # (for a reminder: due date / alarm) makes the ledger win: a
+            # get-edit-put of the title must not undo a drag made in Calendar,
+            # or a due date changed in Reminders, since the get
+            if push_fields_differ(old_attrs, dict(new_attrs, **kept),
+                                  it["kind"]):
                 marks.append(div_id)
         else:
             try:
@@ -2561,6 +2569,11 @@ def _cmd_put(ledger_arg, text):
                              "(references/reminder-states.md)" % (
                                  div_id, ek_states.ATTR,
                                  " | ".join(ek_states.STATES)))
+            if ek_states.state_of(it["attrs"]) and "data-due" not in it["attrs"]:
+                # a reminder that says its state says its date too: none.
+                # The div then carries data-due, so a date given later in
+                # the Reminders app is read back like any other
+                default["data-due"] = "null"
             if default:
                 errs = validate_item(dict(it, attrs=dict(it["attrs"], **default)),
                                      which)
@@ -2572,8 +2585,7 @@ def _cmd_put(ledger_arg, text):
             content = _insert(content, chunk)
             expect.append(div_id)
             action = "insert"
-            if it["kind"] == "ek-event":
-                marks.append(div_id)
+            marks.append(div_id)
         lines.append({"put": div_id, "kind": it["kind"], "action": action,
                       "ledger": os.path.relpath(path, ROOT),
                       "ledger_created": created, "kept": kept or None,
@@ -2764,8 +2776,8 @@ def cmd_set(div_id, pairs):
         if errs:
             raise Reject("%s: %s" % (div_id, "; ".join(errs)))
         tag_items = parse_divs(m.group(0) + "x</div>")
-        if tag_items and tag_items[0]["kind"] == "ek-event" and any(
-                k.lower() in ek_sync.PUSH_FIELDS for k in updates):
+        if tag_items and any(k.lower() in push_fields(tag_items[0]["kind"])
+                             for k in updates):
             mark_for_push([div_id])
         _write_inplace(f, c[:m.start()] + tag + c[m.end():])
     emit({"set": div_id, "ledger": os.path.relpath(f, ROOT),

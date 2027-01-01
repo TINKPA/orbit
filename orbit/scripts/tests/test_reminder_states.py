@@ -24,6 +24,7 @@ import ek_states  # noqa: E402
 import ek_sync  # noqa: E402
 import orbit_config  # noqa: E402
 from test_ek_put import docs, run  # noqa: E402,F401
+from test_reminder_due import Components, la  # noqa: E402,F401
 from test_ek_sync import (DIV, FakeCal, ListReminder, ListStore,  # noqa: E402,F401
                           emits, led, one)
 
@@ -133,7 +134,8 @@ def test_put_takes_every_state_and_writes_no_date_where_there_is_none(docs, stat
     text = (docs / LEDGER).read_text(encoding="utf-8")
     call = text[text.index('id="a-call-20270101"'):text.index("a-reply")]
     assert 'data-state="next"' in call or "data-state='next'" in call
-    assert "data-due" not in call and "data-alarms" not in call
+    # no date is said as null, so one given later on the phone is read back
+    assert 'data-due="null"' in call and "data-alarms" not in call
 
 
 @pytest.mark.parametrize("div,why", [
@@ -228,31 +230,6 @@ class _Alarm:
         return self._d
 
 
-class _Components:
-    @classmethod
-    def alloc(cls):
-        return cls()
-
-    def init(self):
-        self.values = {}
-        return self
-
-    def setYear_(self, v):
-        self.values["year"] = v
-
-    def setMonth_(self, v):
-        self.values["month"] = v
-
-    def setDay_(self, v):
-        self.values["day"] = v
-
-    def setHour_(self, v):
-        self.values["hour"] = v
-
-    def setMinute_(self, v):
-        self.values["minute"] = v
-
-
 class Rem(ListReminder):
     """An EKReminder with a list, a due date and alarms."""
 
@@ -309,7 +286,7 @@ def apple(monkeypatch, states):
         monkeypatch.setattr(ek_sync, "_fetch_all", lambda s, spin, cals: list(existing))
         monkeypatch.setattr(ek_sync, "_stamp_uid", lambda it, obj: "EXT-S")
         monkeypatch.setitem(sys.modules, "Foundation", types.SimpleNamespace(
-            NSDateComponents=_Components,
+            NSDateComponents=Components,
             NSDate=types.SimpleNamespace(dateWithTimeIntervalSince1970_=date)))
         return store, made, created
     return wire
@@ -336,7 +313,8 @@ def test_a_new_reminder_goes_to_the_list_of_its_state(tmp_path, apple, emits, st
     assert made[0].calendar().title() == LISTS[state] and created == []
     assert out["ok"] is True and out["list"] == LISTS[state] and out["state"] == state
     if dated:
-        assert made[0].due.values == json.loads(DUE) and len(made[0].alarms()) == 1
+        assert made[0].due.digits() == (2027, 1, 15, 23, 59)
+        assert len(made[0].alarms()) == 1
     else:
         assert made[0].due is None and made[0].alarms() == []
 
@@ -412,7 +390,7 @@ def test_a_reminder_dragged_to_another_state_list_is_moved_back(tmp_path, apple,
 
 def test_a_reminder_from_the_default_list_moves_when_it_gets_a_state(
         tmp_path, apple, emits):
-    old = Rem("buy", "Orbit Test", due=object(), alarms=[_Alarm()])
+    old = Rem("buy", "Orbit Test", due=Components(2027, 1, 15, 23, 59), alarms=[_Alarm()])
     store, made, created = apple(ALL, existing=[old])
 
     ek_sync.sync_reminders(item(
@@ -425,7 +403,7 @@ def test_a_reminder_from_the_default_list_moves_when_it_gets_a_state(
 @pytest.mark.parametrize("state", ["next", "someday", "waiting"])
 def test_null_takes_the_date_off_and_the_state_rings_no_alarm(
         tmp_path, apple, emits, state):
-    old = Rem("buy", LISTS[state], due=object(), alarms=[_Alarm()])
+    old = Rem("buy", LISTS[state], due=Components(2027, 1, 15, 23, 59), alarms=[_Alarm()])
     store, made, created = apple(ALL, existing=[old])
 
     ek_sync.sync_reminders(item(tmp_path, ' data-state="%s" data-due="null"' % state))
@@ -437,7 +415,7 @@ def test_null_takes_the_date_off_and_the_state_rings_no_alarm(
 def test_a_date_the_div_does_not_mention_is_left_alone(tmp_path, apple, emits):
     """The rule for every reminder: null clears, leaving data-due out changes
     nothing. A state does not change that."""
-    kept = object()
+    kept = Components(2027, 1, 15, 23, 59)
     old = Rem("buy", "Next Actions", due=kept)
     store, made, created = apple(ALL, existing=[old])
 
@@ -453,7 +431,7 @@ def test_a_waiting_reminder_keeps_its_day_to_ask_again_without_an_alarm(
 
     ek_sync.sync_reminders(item(tmp_path, " data-state=\"waiting\" data-due='%s'" % DUE))
 
-    assert old.due.values == json.loads(DUE) and old.alarms() == []
+    assert old.due.digits() == (2027, 1, 15, 23, 59) and old.alarms() == []
 
 
 def test_a_state_with_no_list_of_its_own_uses_the_default_list(
@@ -469,7 +447,7 @@ def test_a_state_with_no_list_of_its_own_uses_the_default_list(
 
 
 def test_a_reminder_without_a_state_behaves_as_before(tmp_path, apple, emits):
-    kept = object()
+    kept = Components(2027, 1, 15, 23, 59)
     old = Rem("buy", "Shared", due=kept)
     store, made, created = apple(ALL, existing=[old])
 
@@ -491,6 +469,89 @@ def test_the_loop_does_not_push_a_hand_edit_that_breaks_the_state(
     out = one(emits, "error-invalid")
     assert out["ok"] is False and "carries no date" in out["err"]
     assert store.saved == [] and old.due is None
+
+
+# --------------------------------------------------------------------------
+# a date given or taken off in the Reminders app moves the state with it
+# --------------------------------------------------------------------------
+
+GIVEN = {"year": 2027, "month": 2, "day": 3, "hour": 9, "minute": 30}
+
+
+def _changes(state, due, alarms, actual):
+    attrs = {k: v for k, v in (("data-state", state), ("data-due", due),
+                               ("data-alarms", alarms)) if v}
+    return {k: v["new"] for k, v in
+            ek_sync.reminder_reverse_changes(attrs, actual).items()}
+
+
+@pytest.mark.parametrize("state", ["next", "someday"])
+def test_a_date_given_on_the_phone_makes_an_undated_reminder_scheduled(la, state):
+    got = _changes(state, "null", "", GIVEN)
+    assert json.loads(got["data-due"]) == GIVEN
+    assert got["data-state"] == "scheduled"
+    assert json.loads(got["data-alarms"]) == [
+        {"absoluteDate": "2027-02-03T09:30:00-08:00"}]
+    assert ek_states.errors({"data-state": got["data-state"],
+                             "data-due": got["data-due"],
+                             "data-alarms": got["data-alarms"]}) == []
+
+
+@pytest.mark.parametrize("state", ["deadline", "scheduled"])
+def test_a_date_taken_off_on_the_phone_makes_the_reminder_next(la, state):
+    got = _changes(state, DUE, ALARM, None)
+    assert got == {"data-due": "null", "data-alarms": "[]", "data-state": "next"}
+    got = _changes(state, DUE, '[{"relativeOffset":-900}]', None)
+    assert got["data-alarms"] == "[]" and got["data-state"] == "next"
+
+
+def test_a_new_date_on_a_dated_reminder_keeps_its_state(la):
+    got = _changes("deadline", DUE, ALARM, GIVEN)
+    assert "data-state" not in got and json.loads(got["data-due"]) == GIVEN
+    assert len(json.loads(got["data-alarms"])) == 1
+
+
+def test_a_waiting_reminder_takes_or_loses_its_date_without_an_alarm(la):
+    assert list(_changes("waiting", "null", "", GIVEN)) == ["data-due"]
+    assert _changes("waiting", DUE, "", None) == {"data-due": "null"}
+
+
+def test_a_reminder_without_a_state_reads_back_as_before(la):
+    got = _changes("", "null", "", GIVEN)
+    assert sorted(got) == ["data-alarms", "data-due"]
+    assert _changes("next", "", "", GIVEN) == {}       # data-due left out
+
+
+def test_a_push_reads_the_phone_date_takes_the_new_state_and_moves_the_reminder(
+        tmp_path, apple, emits, la):
+    old = Rem("buy", "Next Actions", due=Components(2027, 2, 3, 9, 30))
+    store, made, created = apple(ALL, existing=[old])
+    its = item(tmp_path, ' data-state="next" data-due="null"')
+
+    ek_sync.sync_reminders(its, push=set())        # nobody wrote it since
+
+    back = one(emits, "reverse-update")
+    assert back["changed"]["data-state"] == {"old": "next", "new": "scheduled"}
+    div = ek_sync.extract(its[0]["source"])[0]["attrs"]
+    assert div["data-state"] == "scheduled" and json.loads(div["data-due"]) == GIVEN
+    assert ek_put.validate_item(ek_sync.extract(its[0]["source"])[0], "reminder") == []
+    out = one(emits, "update")
+    assert out["moved"] == {"old": "Next Actions", "new": "Scheduled"}
+    assert store.removed == [old] and made[0].calendar().title() == "Scheduled"
+    assert made[0].due.digits() == (2027, 2, 3, 9, 30) and len(made[0].alarms()) == 1
+
+
+def test_a_state_written_through_ek_put_is_not_read_over(tmp_path, apple, emits, la):
+    """The ledger wins for an id written since the last push: null takes the
+    phone's date off, as for any reminder."""
+    old = Rem("buy", "Next Actions", due=Components(2027, 2, 3, 9, 30))
+    store, made, created = apple(ALL, existing=[old])
+    its = item(tmp_path, ' data-state="next" data-due="null"')
+
+    ek_sync.sync_reminders(its, push={"buy"})
+
+    assert old.due is None and made == []
+    assert [e for e in emits if e.get("action") == "reverse-update"] == []
 
 
 def test_the_verdict_names_the_list_and_the_state():
@@ -553,7 +614,8 @@ def test_plan_lists_the_reminders_without_a_state_and_where_they_would_go(states
 @pytest.mark.parametrize("row,div,args", [
     ({"state": "next"}, rem("x", "", DUE, ALARM),
      ["data-state=next", "data-due=null", "data-alarms=[]"]),
-    ({"state": "someday"}, rem("x"), ["data-state=someday"]),
+    ({"state": "someday"}, rem("x"), ["data-state=someday", "data-due=null"]),
+    ({"state": "next"}, rem("x", "", "null"), ["data-state=next"]),
     ({"state": "deadline"}, rem("x", "", DUE, ALARM), ["data-state=deadline"]),
     ({"state": "waiting", "due": "2027-01-15 23:59"}, rem("x", "", DUE, ALARM),
      ["data-state=waiting", "data-alarms=[]"]),
@@ -592,6 +654,7 @@ def test_a_dry_run_names_every_set_and_writes_nothing(states, capsys):
                       "set": ["data-state=next", "data-due=null", "data-alarms=[]"],
                       "date": "dropped", "alarm": "dropped"}
     assert out[1]["list"] == "Someday" and out[1]["date"] is None
+    assert out[1]["set"] == ["data-state=someday", "data-due=null"]
     assert out[-1] == {"apply": "dry-run", "would_set": 2, "refused": 0, "written": 0}
 
 
@@ -605,7 +668,8 @@ def test_apply_sets_each_row_without_a_push_and_then_pushes_once(states, capsys)
             {"id": "a-call-20270101", "state": ""}]          # left undecided
     rc, calls, out = _apply(rows, reminders, False, capsys)
     assert calls == [["set", "a-tax-20270115", "data-state=deadline", "--no-sync"],
-                     ["set", "a-call-20270101", "data-state=next", "--no-sync"],
+                     ["set", "a-call-20270101", "data-state=next",
+                      "data-due=null", "--no-sync"],
                      ["sync", "a-tax-20270115", "a-call-20270101"]]
     assert rc == 1                                           # two rows refused
     assert [o["apply"] for o in out] == ["set", "set", "already", "refused",

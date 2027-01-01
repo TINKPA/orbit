@@ -80,6 +80,21 @@ def errors(attrs):
     return errs
 
 
+def state_for_date(state, dated):
+    """The state a reminder has once the Reminders app gave it a date
+    (`dated`) or took its date off: a day of the owner's own makes a
+    reminder without one scheduled, and one that needs a day and lost it is
+    next. Any other state stays."""
+    if state not in RULES:
+        return state
+    date = RULES[state][0]
+    if dated and date == "no":
+        return "scheduled"
+    if not dated and date == "needs":
+        return "next"
+    return state
+
+
 def list_for(cfg, attrs):
     """The Reminders list the ledger names for this reminder: data-list
     first (a list other people see holds every state), then its state's
@@ -199,7 +214,9 @@ def set_args(row, attrs):
     # a waiting reminder keeps its date as the day to ask again, unless the
     # row says "due": null
     drop = date == "no" or (date == "may" and "due" in row and row["due"] is None)
-    if drop and due:
+    # a state without a date says so: null, which also lets a date given
+    # later in the Reminders app be read back
+    if (drop and due) or (date == "no" and "data-due" not in attrs):
         args.append("data-due=null")
     if not alarm and alarms:
         args.append("data-alarms=[]")
@@ -247,12 +264,13 @@ def apply(cfg, rows, reminders, dry_run, run=None):
                               "err": str(e)}, ensure_ascii=False))
             continue
         target = dict(rem["attrs"], **{ATTR: row["state"].strip().lower()})
+        had = _json(rem["attrs"], "data-due")
         print(json.dumps({
             "apply": "would-set" if dry_run else "set", "id": rid,
             "title": rem["title"], "set": args,
             "list": list_for(cfg, target) or cfg.reminder_list,
-            "date": "dropped" if "data-due=null" in args else
-                    _due_text(_json(rem["attrs"], "data-due")),
+            "date": "dropped" if had and "data-due=null" in args else
+                    _due_text(had),
             "alarm": "dropped" if "data-alarms=[]" in args else
                      bool(_json(rem["attrs"], "data-alarms"))},
             ensure_ascii=False))

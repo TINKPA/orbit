@@ -87,6 +87,14 @@ EK set <id> data-state=deadline \
 alarm does not fit the table in section 1, and says what is missing; the
 next push moves the reminder to its new list.
 
+From the Reminders app two things come back (`references/ek.md`, section
+5): the tick and the date. The date brings the state with it. A date given
+there to a `next` or `someday` reminder makes it `scheduled`; a date taken
+off a `deadline` or `scheduled` one makes it `next`; a `waiting` reminder
+takes or loses its date and stays `waiting`. A reminder dragged to another
+state's list in the app is not read back: the next push puts it back where
+its state says.
+
 ## 5. Who may change what
 
 | Content | Lives in | Changed by |

@@ -8,7 +8,7 @@ import socket
 import subprocess
 import sys
 
-import filing
+import host_log
 import pytest
 
 SCRIPT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
@@ -199,6 +199,6 @@ def test_a_torn_last_line_is_not_joined(two):
 
 
 def test_a_line_that_did_not_stay_is_a_failure(two, monkeypatch):
-    monkeypatch.setattr(filing, "has_line", lambda path, text: False)
-    cfg = {"filings": str(two.file), "lock": str(two.dir / "l/lock")}
-    assert "not in the log" in filing.append_line(cfg, line())
+    monkeypatch.setattr(host_log, "has_line", lambda path, text: False)
+    log = host_log.HostLog(str(two.file), str(two.dir / "l/lock"), "", "local", True)
+    assert "not in the log" in log.append(line())

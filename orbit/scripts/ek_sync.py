@@ -740,6 +740,9 @@ def sync_reminders(items):
             if "hour" in due:
                 c.setHour_(due["hour"]); c.setMinute_(due.get("minute", 0))
             rem.setDueDateComponents_(c)
+        elif "data-due" in a and due is None:
+            # Explicit JSON null clears a due date; omission leaves it alone.
+            rem.setDueDateComponents_(None)
         if a.get("data-priority"):
             rem.setPriority_(int(a["data-priority"]))
         # Rewriting identical alarms every run leaves a deleted Alarm record

@@ -33,6 +33,8 @@ ek_put_command: "ssh writer 'python3 <skill on writer>/scripts/ek_put.py'"
                                         # empty = derived from sync_host
 filing_command: "ssh writer 'python3 <skill on writer>/scripts/filing.py'"
                                         # empty = derived from sync_host
+subscriptions_command: "ssh writer 'python3 <skill on writer>/scripts/subscriptions.py'"
+                                        # empty = derived from sync_host
 ```
 
 On the writer itself, `sync_host` names the writer (or `local`), and
@@ -81,6 +83,9 @@ section 7, "the outbox"). Both machines must name the same folder.
   writer through `filing_command`, on stdin, and reports `recorded: true`
   only when the writer has read it back from the log. There is no outbox for
   it: with the writer away, the filing stays open.
+- **`references/mail.md`, step 4.** The list-mail decisions go the same way:
+  `subscriptions.py record` through `subscriptions_command`, done only at
+  `"ok": true`.
 - **`references/ek.md`, "Verdicts".** On the writer over ssh, EventKit
   may read an empty store (no GUI session). The authority is the sync
   log line for the id (`create`/`update` with `ok: true`), not a query.

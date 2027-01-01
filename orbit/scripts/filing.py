@@ -18,7 +18,7 @@ filings <root>/.orbit/filings.jsonl).
 Read-only except `index` (writes its cache) and `record` (appends one line).
 Never moves or deletes anything.
 
-The log has one writer, the sync host (`sync_host`): two machines appending to
+The log has one writer, the sync host (`sync_host`, host_log.py): two machines appending to
 a cloud-synced file lose lines, because the cloud keeps one whole version.
 Elsewhere `record` checks the filing here (the file is here, the cloud may not
 have carried it over yet) and sends the line to the sync host through
@@ -30,23 +30,21 @@ Exit codes: 0 ok, 1 a check failed (bad name, record rejected, duplicate
 with --fail-on-dup), 2 usage / config error.
 """
 import datetime
-import fcntl
 import hashlib
 import json
 import os
 import re
-import shlex
 import stat
-import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import host_log
 import orbit_config
+from host_log import tilde
 from orbit_config import read_file as read_yaml  # PyYAML if present, else the built-in subset parser
 
 SF_DATALESS = 0x40000000          # macOS iCloud placeholder: reading it would trigger a download
 SCHEMA_VERSION = 1
-FORWARD_TIMEOUT = 90              # seconds for one try at the sync host
 LEGACY_HINT = {}
 
 KINDS = {"vault", "money-flow", "project", "area", "resource", "trash", "skip"}
@@ -109,11 +107,6 @@ def sha256(path):
 
 def is_dataless(st):
     return bool(getattr(st, "st_flags", 0) & SF_DATALESS)
-
-
-def tilde(p):
-    home = os.path.expanduser("~")
-    return ("~" + p[len(home):]) if p and p.startswith(home + os.sep) else p
 
 
 # ---------------------------------------------------------------- index
@@ -351,74 +344,9 @@ def validate(rec, cfg, here=True):
     return errs
 
 
-def has_line(path, line):
-    if not os.path.exists(path):
-        return False
-    with open(path, "rb") as fh:
-        return any(row.rstrip(b"\n") == line for row in fh)
-
-
-def append_line(cfg, text, once=False):
-    """Append one line under the lock, then read the file again. Returns None,
-    or why the line is not in the log. once=True (a forwarded line, which may
-    be sent twice): a line that is there already is not written again."""
-    path, line = cfg["filings"], text.encode("utf-8")
-    try:
-        for p in (path, cfg["lock"]):
-            os.makedirs(os.path.dirname(p), exist_ok=True)
-        with open(cfg["lock"], "a") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
-            if once and has_line(path, line):
-                return None
-            with open(path, "a+b") as fh:
-                torn = b""
-                if fh.seek(0, os.SEEK_END):
-                    fh.seek(-1, os.SEEK_END)
-                    torn = b"" if fh.read(1) == b"\n" else b"\n"
-                fh.write(torn + line + b"\n")
-                fh.flush()
-                os.fsync(fh.fileno())
-            # by path, not by handle: a cloud client may have put another
-            # version in its place meanwhile
-            if not has_line(path, line):
-                return "written, but the line is not in the log: record it again"
-    except OSError as e:
-        return f"cannot write the log: {e}"
-    return None
-
-
-def line_id(text):
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
-
-
-def forward(cfg, text):
-    """Have the sync host append the line. Returns (its answer, None) or
-    (None, why). A lost connection is tried once more; the host does not
-    write the same line twice."""
-    cmd = shlex.split(cfg["filing_command"]) + ["record", "--forwarded"]
-    why = ""
-    for _ in range(2):
-        try:
-            p = subprocess.run(cmd, input=text + "\n", capture_output=True,
-                               text=True, timeout=FORWARD_TIMEOUT)
-        except subprocess.TimeoutExpired:
-            why = f"no answer in {FORWARD_TIMEOUT} s"
-            continue
-        except OSError as e:
-            return None, str(e)
-        try:
-            ans = json.loads(p.stdout.strip().splitlines()[-1])
-        except (IndexError, ValueError):
-            ans = None
-        if isinstance(ans, dict) and ans.get("recorded") is False:
-            return None, "; ".join(map(str, ans.get("errors") or ["refused"]))
-        if p.returncode == 0 and isinstance(ans, dict) \
-                and ans.get("recorded") is True and ans.get("line") == line_id(text):
-            return ans, None
-        why = (p.stderr or p.stdout).strip()[-300:] or f"exit {p.returncode}"
-        if p.returncode != 255:                   # 255: ssh itself failed
-            break
-    return None, why
+def log_of(cfg):
+    return host_log.HostLog(cfg["filings"], cfg["lock"], cfg["filing_command"],
+                            cfg["sync_host"], cfg["is_sync_host"])
 
 
 def not_recorded(errs):
@@ -426,29 +354,9 @@ def not_recorded(errs):
     return 1
 
 
-def cmd_record_forwarded(cfg):
-    """The sync host's end of forward(): one finished line on stdin."""
-    if not cfg["is_sync_host"]:
-        return not_recorded([f"this machine is not the sync host ({cfg['sync_host']})"])
-    text = sys.stdin.read().strip()
-    try:
-        rec = json.loads(text)
-        if not isinstance(rec, dict) or "\n" in text or not rec.get("ts"):
-            raise ValueError("not one finished log line")
-    except ValueError as e:
-        return not_recorded([f"bad line: {e}"])
-    errs = validate(rec, cfg, here=False)
-    err = None if errs else append_line(cfg, text, once=True)
-    if errs or err:
-        return not_recorded(errs or [err])
-    print(json.dumps({"recorded": True, "file": tilde(cfg["filings"]),
-                      "line": line_id(text)}, ensure_ascii=False))
-    return 0
-
-
 def cmd_record(cfg, args):
     if "--forwarded" in args:
-        return cmd_record_forwarded(cfg)
+        return log_of(cfg).receive(lambda rec: validate(rec, cfg, here=False))
     if "--json" not in args or args.index("--json") + 1 >= len(args):
         print("usage: filing.py record --json '{...}'", file=sys.stderr)
         return 2
@@ -460,23 +368,13 @@ def cmd_record(cfg, args):
     errs = validate(rec, cfg)
     if errs:
         return not_recorded(errs)
-    rec = {"schema_version": SCHEMA_VERSION,
-           "ts": datetime.datetime.now().astimezone().isoformat(timespec="seconds"), **rec}
-    if cfg["is_sync_host"]:
-        err = append_line(cfg, json.dumps(rec, ensure_ascii=False))
-        if err:
-            return not_recorded([err])
-        print(json.dumps({"recorded": True, "file": tilde(cfg["filings"])}, ensure_ascii=False))
-        return 0
-    if rec["kind"] in KEPT:
+    rec = {"schema_version": SCHEMA_VERSION, "ts": host_log.now(), **rec}
+    if rec["kind"] in KEPT and not cfg["is_sync_host"]:
         rec["dest"] = tilde(rec["dest"])          # the home folder may differ there
-    ans, err = forward(cfg, json.dumps(rec, ensure_ascii=False))
-    if err:
-        return not_recorded([f"the sync host ({cfg['sync_host']}) did not record it: {err}",
-                             "nothing was written on this machine; record it again when "
-                             "the sync host answers"])
-    print(json.dumps({"recorded": True, "file": ans.get("file"), "host": cfg["sync_host"]},
-                     ensure_ascii=False))
+    facts, errs = log_of(cfg).write(json.dumps(rec, ensure_ascii=False))
+    if errs:
+        return not_recorded(errs)
+    print(json.dumps({"recorded": True, **facts}, ensure_ascii=False))
     return 0
 
 

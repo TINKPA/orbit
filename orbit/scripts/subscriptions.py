@@ -26,6 +26,13 @@ newest for a key wins. A record:
     why        keep / read: what the user said, and where
     link       unsubscribed: the URL or mailto: used
     result     unsubscribed: what came back (confirmation page, mail sent, error)
+    ts         written by `record`
+
+The log has one writer, the sync host, like the filing log (host_log.py):
+elsewhere `record` checks the decision here and sends the line there through
+`subscriptions_command`. `ok: true` means the line was read back from the log
+there. `check` and `list` read this machine's copy, which follows when the
+cloud has synced.
 
 `check` matches the most specific key first (list_id, then sender, then
 domain). `ask_unsubscribe` is true only when there is no decision; `action`
@@ -45,6 +52,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import host_log
 import orbit_config
 
 DECISIONS = {"keep", "read", "unsubscribed"}
@@ -55,12 +63,14 @@ ADDR = re.compile(r"^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$")
 DOMAIN = re.compile(r"^[a-z0-9-]+(\.[a-z0-9-]+)+$")
 
 
-def log_path():
+def load_log():
     try:
-        return orbit_config.load().subscriptions
+        c = orbit_config.load()
     except SystemExit as e:
         print(f"subscriptions: {e.code}", file=sys.stderr)
         sys.exit(2)
+    return host_log.HostLog(c.subscriptions, os.path.join(c.state_dir, "subscriptions.lock"),
+                            c.subscriptions_command, c.sync_host, c.is_sync_host())
 
 
 def norm_list_id(s):
@@ -164,18 +174,20 @@ def validate(rec):
     return errs
 
 
-def cmd_check(path, args):
+def cmd_check(log, args):
     import argparse
     p = argparse.ArgumentParser(prog="subscriptions.py check")
     p.add_argument("--from", dest="sender", required=True)
     p.add_argument("--list-id", default="")
     p.add_argument("--mailbox", default="")
     a = p.parse_args(args)
-    print(json.dumps(decide(read(path), a.sender, a.list_id, a.mailbox), ensure_ascii=False))
+    print(json.dumps(decide(read(log.path), a.sender, a.list_id, a.mailbox), ensure_ascii=False))
     return 0
 
 
-def cmd_record(path, args):
+def cmd_record(log, args):
+    if args == ["--forwarded"]:
+        return log.receive(validate)
     if len(args) != 2 or args[0] != "--json":
         print("usage: subscriptions.py record --json '{...}'", file=sys.stderr)
         return 2
@@ -196,16 +208,19 @@ def cmd_record(path, args):
     if errs:
         print(json.dumps({"ok": False, "errors": errs}))
         return 1
-    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-    with open(path, "a", encoding="utf-8") as f:
-        f.write(json.dumps(rec, ensure_ascii=False) + "\n")
-    print(json.dumps({"ok": True, "key": key_of(rec), "decision": rec["decision"]}))
+    rec["ts"] = host_log.now()
+    facts, errs = log.write(json.dumps(rec, ensure_ascii=False))
+    if errs:
+        print(json.dumps({"ok": False, "errors": errs}, ensure_ascii=False))
+        return 1
+    print(json.dumps({"ok": True, "key": key_of(rec), "decision": rec["decision"], **facts},
+                     ensure_ascii=False))
     return 0
 
 
-def cmd_list(path, args):
+def cmd_list(log, args):
     cur = {}
-    for i, r in enumerate(read(path)):
+    for i, r in enumerate(read(log.path)):
         k = key_of(r)
         if k is None:
             continue
@@ -237,7 +252,7 @@ def due(row, today):
     return False, f"{(today - arrived).days} days, unread"
 
 
-def cmd_expire(path, args):
+def cmd_expire(log, args):
     import argparse
     p = argparse.ArgumentParser(prog="subscriptions.py expire")
     p.add_argument("--today", default=datetime.date.today().isoformat())
@@ -258,7 +273,7 @@ def main(argv):
     if not argv or argv[0] in ("-h", "--help") or argv[0] not in cmds:
         print(__doc__)
         return 0 if argv and argv[0] in ("-h", "--help") else 2
-    return cmds[argv[0]](log_path(), argv[1:])
+    return cmds[argv[0]](load_log(), argv[1:])
 
 
 if __name__ == "__main__":

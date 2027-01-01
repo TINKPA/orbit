@@ -110,13 +110,20 @@ part of the title and pushed as the calendar title.
 | Attribute | Value | Notes |
 |---|---|---|
 | `id` | `home-slug-yyyymmdd` | Required. See section 3 |
-| `data-due` | `{"year":…,"month":…,"day":…,"hour":…,"minute":…}` | JSON date components; hour/minute optional |
-| `data-alarms` | `[{"absoluteDate":"2026-09-15T23:59:00-07:00"}]` | Exactly one alarm, at the due moment. More alarms hijack the displayed time |
+| `data-due` | `{"year":…,"month":…,"day":…,"hour":…,"minute":…}` or `null` | JSON date components; hour/minute optional. Explicit `null` clears an existing due date; omission leaves it unchanged |
+| `data-alarms` | `[{"absoluteDate":"2026-09-15T23:59:00-07:00"}]` or `[]` | For a dated reminder, exactly one alarm at the due moment. Explicit `[]` clears alarms; more alarms hijack the displayed time |
 | `data-priority` | `1` / `5` / `9` | High / medium / low |
 | `data-list` | `Family` | Optional. The Reminders list, one of `reminder_lists`; absent means `reminder_list` (section 6) |
 | `data-completed` | `""` or `YYYY-MM-DD` | Empty on creation. Section 5 |
 | `data-deleted` | `YYYY-MM-DD` | Retires the entry. Section 5 |
 | `data-uid` | Apple external identifier | **System field.** Written by the loop only |
+
+To deliberately make an existing reminder undated and silent, use
+`EK set <id> data-due=null data-alarms='[]'`. Use JSON `null`, not an empty
+string, `{}`, or removal of the attribute: omitting `data-due` preserves
+an existing Apple due date. Alarm sync is independent and unchanged:
+`data-alarms='[]'` explicitly clears alarms, a nonempty array remains the
+requested alarm set, and an omitted `data-alarms` still means an empty set.
 
 Defaults when the user gives less:
 - A due date without a time: due that day at 23:59 (deadline semantics).

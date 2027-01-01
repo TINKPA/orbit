@@ -39,6 +39,14 @@ calendars:
   Career: Work
   Event: Personal
 reminder_list: Orbit
+# One Reminders list per state (references/reminder-states.md). Remove the
+# map to keep every reminder in reminder_list.
+reminder_states:
+  deadline: Deadlines
+  scheduled: Scheduled
+  next: Next Actions
+  waiting: Waiting
+  someday: Someday
 
 sync_job:
   label: com.orbit.ek-sync

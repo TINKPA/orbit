@@ -120,10 +120,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ek_outbox  # noqa: E402
 import ek_shared  # noqa: E402
 import ek_split  # noqa: E402
+import ek_states  # noqa: E402
 import ek_sync  # noqa: E402
 import ek_untracked  # noqa: E402
 import place  # noqa: E402
-from ek_sync import (ALLOWED_CALENDARS, ALLOWED_LISTS, KIND_BY_LEDGER, UID_ATTR,  # noqa: E402
+from ek_sync import (ALLOWED_CALENDARS, KIND_BY_LEDGER, UID_ATTR,  # noqa: E402
                      EkParser, _write_inplace, find_div_tag, set_tag_attrs)
 
 CFG = ek_sync.CFG
@@ -332,7 +333,7 @@ _INTRO = {
 
 _TEMPLATE = {
     "reminder": (
-        '<div class="ek-reminder" id="{slug}-example-20260101"\n'
+        '<div class="ek-reminder" id="{slug}-example-20260101" data-state="deadline"\n'
         '     data-due=\'{{"year":2026,"month":1,"day":1,"hour":23,"minute":59}}\'\n'
         '     data-completed="">\n'
         '  Imperative title\n'
@@ -488,6 +489,18 @@ def _check_due(due, errs):
         errs.append("data-due %s: %s" % (json.dumps(due), e))
 
 
+def list_errors(name):
+    """Why data-list may not name this list; [] when it may (or names none).
+    A state list is reached through data-state only: one field decides."""
+    named = CFG.named_reminder_lists
+    if not name or name in named:
+        return []
+    if name in CFG.reminder_states.values():
+        return ["data-list %r is a state's list: say the state with %s "
+                "(data-list is for %s)" % (name, ek_states.ATTR, list(named))]
+    return ["data-list %r not in %s" % (name, list(named))]
+
+
 def validate_item(it, which):
     """Reasons to refuse the div, [] when it may be written. Mirrors the
     checks the loop would fail it on, so a bad div never reaches the ledger."""
@@ -530,9 +543,8 @@ def validate_item(it, which):
         _check_due(_json_attr(a, "data-due", errs), errs)
         if "data-start" in a:
             errs.append("a reminder has data-due, not data-start")
-        lst = a.get("data-list")
-        if lst and lst not in ALLOWED_LISTS:
-            errs.append("data-list %r not in %s" % (lst, list(ALLOWED_LISTS)))
+        errs += list_errors(a.get("data-list"))
+        errs += ek_states.errors(a)
     else:
         start, end = a.get("data-start", "").strip(), a.get("data-end", "").strip()
         if not start:
@@ -558,6 +570,8 @@ def validate_item(it, which):
             errs.append("events take data-structuredLocation, not data-location")
         if "data-list" in a:
             errs.append("data-list is for reminders; events take data-calendar")
+        if ek_states.ATTR in a:
+            errs.append("%s is for reminders" % ek_states.ATTR)
     errs += series_errors(it)
     return errs
 
@@ -1049,7 +1063,8 @@ def judge(ids, summary, per_id):
                                                     "data-calendar"}]
         v = {"sync": "verdict", "id": i, "ok": not (bad or stuck),
              "actions": [{k: l.get(k) for k in ("action", "ok", "err", "uid",
-                                                "calendar", "changed")
+                                                "calendar", "changed", "list",
+                                                "state", "moved")
                           if l.get(k) is not None} for l in lines]}
         if stuck:
             v["err"] = ("Calendar kept its time: this event was made by hand "
@@ -1106,7 +1121,7 @@ def _ids(content):
 
 # an update that leaves these out keeps the old value: where the entry lives
 # is not changed by forgetting to repeat it
-KEEP_WHERE = ("data-calendar", "data-list", ek_shared.HERE)
+KEEP_WHERE = ("data-calendar", "data-list", ek_states.ATTR, ek_shared.HERE)
 
 
 def _drop_attr(tag, name):
@@ -2508,6 +2523,10 @@ def _cmd_put(ledger_arg, text):
                     and not new_attrs.get("data-sync"):
                 kept["data-sync"] = old_attrs["data-sync"]
             merged = dict(new_attrs, **kept)
+            if kept.get(ek_states.ATTR) and ek_states.errors(merged):
+                raise Reject("%s keeps %s=%s from the ledger: %s" % (
+                    div_id, ek_states.ATTR, kept[ek_states.ATTR],
+                    "; ".join(ek_states.errors(merged))))
             if is_series_div(merged) and not is_bound_occurrence(merged) and \
                     merged.get("data-sync", "").strip().lower() != "no":
                 raise Reject('%s: a series entry and its occurrences stay '
@@ -2536,6 +2555,12 @@ def _cmd_put(ledger_arg, text):
                       "the mount is down (%s)" % e})
                 default = {}
             default = {k: v for k, v in default.items() if not it["attrs"].get(k)}
+            if it["kind"] == "ek-reminder" and CFG.reminder_states and \
+                    not ek_states.state_of(it["attrs"]):
+                raise Reject("%s: a new reminder says its state: %s=%s "
+                             "(references/reminder-states.md)" % (
+                                 div_id, ek_states.ATTR,
+                                 " | ".join(ek_states.STATES)))
             if default:
                 errs = validate_item(dict(it, attrs=dict(it["attrs"], **default)),
                                      which)
@@ -2696,8 +2721,8 @@ def parse_pairs(pairs):
             raise Reject("%s must be YYYY-MM-DD or empty" % k)
         if k == "data-calendar" and v not in ALLOWED_CALENDARS:
             raise Reject("data-calendar %r not in %s" % (v, list(ALLOWED_CALENDARS)))
-        if k == "data-list" and v and v not in ALLOWED_LISTS:
-            raise Reject("data-list %r not in %s" % (v, list(ALLOWED_LISTS)))
+        if k == "data-list" and list_errors(v):
+            raise Reject(list_errors(v)[0])
         if k in updates:
             raise Reject("%s given twice; quote the whole value as one "
                          "argument (over ssh, quote the whole remote command)"

@@ -6,7 +6,10 @@ is fine for listing; read the live div with `ek_put.py get <id>` before
 acting on it). Never writes anything.
 
   ek_list.py list            open reminders due today or overdue (default)
-  ek_list.py all             every open reminder, soonest first
+  ek_list.py all             every open reminder, soonest first; those
+                             without a date last
+  ek_list.py state <state>   open reminders in one state (deadline,
+                             scheduled, next, waiting, someday)
   ek_list.py find <words>    match id, title or home; accepts a pasted
                              title or `ek:<id>`
   ek_list.py show <id>       one reminder: home, ledger, due, body
@@ -22,6 +25,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ek_shared  # noqa: E402
+import ek_states  # noqa: E402
 import ek_sync  # noqa: E402  (parsing only; EventKit is never imported here)
 
 
@@ -61,6 +65,9 @@ def open_reminders():
             home = os.path.relpath(os.path.dirname(os.path.dirname(path)), root)
             out.append({"id": a["id"], "title": it["title"], "home": home,
                         "ledger": os.path.relpath(path, root), "due": due_of(a),
+                        "state": ek_states.state_of(a),
+                        "list": ek_states.list_for(ek_sync.CFG, a)
+                        or ek_sync.CFG.reminder_list,
                         "body": it["body"]})
     far = datetime.datetime.max
     out.sort(key=lambda r: (r["due"] or far, r["id"]))
@@ -73,7 +80,7 @@ def show(rows, as_json):
         if as_json:
             print(json.dumps(dict(r, due=None if not r["due"] else due), ensure_ascii=False))
         else:
-            print(f"{due:16}  {r['id']:40}  {r['home']}  {r['title']}")
+            print(f"{due:16}  {r['state'] or '-':9}  {r['id']:40}  {r['home']}  {r['title']}")
 
 
 def main(argv):
@@ -86,6 +93,8 @@ def main(argv):
         show([r for r in rows if r["due"] and r["due"] <= end], as_json)
     elif cmd == "all":
         show(rows, as_json)
+    elif cmd == "state" and len(args) == 2 and args[1] in ek_states.STATES:
+        show([r for r in rows if r["state"] == args[1]], as_json)
     elif cmd == "find" and len(args) > 1:
         q = " ".join(args[1:]).strip()
         q = q[3:] if q.startswith("ek:") else q

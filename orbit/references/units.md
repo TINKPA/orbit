@@ -60,7 +60,7 @@ does not vary:
 ├── notes/             # dated records, frozen once written
 ├── admin/
 │   ├── calendar.html  # what happened, decisions, events   (ek-event)
-│   ├── reminder.html  # deadlines, dated to-dos             (ek-reminder)
+│   ├── reminder.html  # to-dos, dated or not                (ek-reminder)
 │   └── people.html    # who is involved, as pointers        (ek-person)
 └── archive/           # superseded and dead-end content, on first need only
 ```

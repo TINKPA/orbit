@@ -113,22 +113,29 @@ become reminders (section 4).
 A meeting without a recording (only the user's account) is logged as normal
 narrative.
 
-## 4. Dated to-dos become ek items
+## 4. To-dos become ek items
 
-When the content contains something to be done with a date. This holds for
+When the content contains something to be done, with a date or without.
+This holds for
 every source: a session, a dictated diary or weekly note, a to-do list, a
 chat. A to-do written only into a diary file is a to-do nobody is reminded
 of. Before writing an event follow `ek.md`, "Before writing an event"
 (existing entry, series, place).
 
-- A deadline becomes an `ek-reminder` in `admin/reminder.html`.
+- A to-do becomes an `ek-reminder` in `admin/reminder.html` with its
+  `data-state` (`references/reminder-states.md`, "Choosing the state"): a
+  last day set from outside is `deadline`, a day it can only be done on or
+  that the user picked is `scheduled`, something the user waits on is
+  `waiting`, an idea not yet committed to is `someday`, anything else is
+  `next`.
 - An appointment or activity with a known start and end becomes an `ek-event`
   in `admin/calendar.html`, with no extra reminder.
 - Id: `<unit-short>-<slug>-YYYYMMDD`, lowercase, globally unique, never
   changed. Search all ledgers for it first; the same thing mentioned again
   updates the existing div.
-- Date but no time on a deadline: due 23:59 that day. "Remind me" with no date:
-  09:00 next day. An event with no time: ask. A start with no end: write the
+- Date but no time on a deadline: due 23:59 that day. "Remind me" with no
+  date: `next`, with no `data-due` and no alarm; a date is never made up.
+  An event with no time: ask. A start with no end: write the
   start; the writer gives `default_event_minutes` and says so in the body.
   A deadline written as an event ends when it starts (a moment, not a block).
 - A diary or note that mentions an event already in a ledger ("went to the

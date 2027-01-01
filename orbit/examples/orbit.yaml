@@ -19,6 +19,8 @@ homes:
 
 sync_host: homeserver
 ek_put_command: "ssh homeserver 'python3 ~/.orbit/skill/scripts/ek_put.py'"
+filing_command: "ssh homeserver 'python3 ~/.orbit/skill/scripts/filing.py'"
+subscriptions_command: "ssh homeserver 'python3 ~/.orbit/skill/scripts/subscriptions.py'"
 push_job: ""
 sync_python: ""
 state_dir: ~/.orbit/ek

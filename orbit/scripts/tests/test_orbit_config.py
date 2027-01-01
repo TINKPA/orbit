@@ -138,6 +138,15 @@ def test_sync_host_and_the_derived_put_command(tmp_path, monkeypatch):
     assert local.ek_put_command.startswith("python3 ") and "ek_put.py" in local.ek_put_command
 
 
+@pytest.mark.parametrize("key,script", [
+    ("filing_command", "filing.py"), ("subscriptions_command", "subscriptions.py")])
+def test_a_log_command_is_derived_or_explicit(tmp_path, key, script):
+    got = getattr(cfg_from(tmp_path, "sync_host: writer\n"), key)
+    assert got.startswith("ssh writer 'python3 ") and got.endswith(f"/{script}'")
+    c = cfg_from(tmp_path, f"sync_host: writer\n{key}: \"ssh w 'x'\"\n")
+    assert getattr(c, key) == "ssh w 'x'"
+
+
 def test_ek_section_is_read_as_a_fallback(tmp_path):
     c = cfg_from(tmp_path, "ek:\n  reminder_list: Tasks\n  state_dir: /tmp/x\n")
     assert c.reminder_list == "Tasks" and c.state_dir == "/tmp/x"

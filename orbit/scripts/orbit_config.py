@@ -51,6 +51,10 @@ DEFAULTS = {
     "homes": ["10_Projects/*", "20_Areas/*", "99_Archives/*"],
     "sync_host": "local",
     "ek_put_command": "",
+    # how another machine runs filing.py on the sync host. Empty: derived
+    "filing_command": "",
+    # the same for subscriptions.py
+    "subscriptions_command": "",
     "calendars": {
         "default": "Personal", "Research": "Research", "Dev": "Development",
         "Academic": "Academic", "Course": "Academic", "Admin": "Personal",
@@ -322,6 +326,8 @@ class Config:
         notes = get("owner_notes") or []
         self.owner_notes = [_expand(n) for n in ([notes] if isinstance(notes, str) else notes)]
         self._ek_put_command = str(get("ek_put_command") or "")
+        self._filing_command = str(get("filing_command") or "")
+        self._subscriptions_command = str(get("subscriptions_command") or "")
         self._sync_python = get("sync_python")
 
     def _read_areas(self):
@@ -425,9 +431,18 @@ class Config:
 
     @property
     def ek_put_command(self):
-        if self._ek_put_command:
-            return self._ek_put_command
-        local = "python3 %s" % os.path.join(SKILL_DIR, "scripts", "ek_put.py")
+        return self._ek_put_command or self._on_sync_host("ek_put.py")
+
+    @property
+    def filing_command(self):
+        return self._filing_command or self._on_sync_host("filing.py")
+
+    @property
+    def subscriptions_command(self):
+        return self._subscriptions_command or self._on_sync_host("subscriptions.py")
+
+    def _on_sync_host(self, script):
+        local = "python3 %s" % os.path.join(SKILL_DIR, "scripts", script)
         if self.sync_host.lower() in _LOCAL:
             return local
         return "ssh %s '%s'" % (self.sync_host, local)
@@ -465,6 +480,8 @@ class Config:
                 "sample_stylesheet": self.sample_stylesheet,
                 "sync_host": self.sync_host, "is_sync_host": self.is_sync_host(),
                 "ek_put_command": self.ek_put_command,
+                "filing_command": self.filing_command,
+                "subscriptions_command": self.subscriptions_command,
                 "calendars": self.calendars,
                 "calendar_by_category": self.calendar_by_category,
                 "allowed_calendars": list(self.allowed_calendars),

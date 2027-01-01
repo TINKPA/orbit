@@ -2,6 +2,7 @@
 
 import json
 import os
+import socket
 import subprocess
 import sys
 
@@ -15,7 +16,8 @@ SCRIPT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))
 def box(tmp_path):
     (tmp_path / "root").mkdir()
     (tmp_path / "orbit.yaml").write_text(
-        f"root: {tmp_path}/root\nsubscriptions: subs.jsonl\n")
+        f"root: {tmp_path}/root\nsubscriptions: subs.jsonl\n"
+        f"state_dir: {tmp_path}/state\n")
 
     class Box:
         log = tmp_path / "root/subs.jsonl"
@@ -176,3 +178,100 @@ def test_expire_read_or_14_days(box):
 def test_expire_without_date_is_kept_and_flagged(box):
     out = expire(box, [{"id": 9, "date": None, "read": False}], "2026-12-17")
     assert out[0]["due"] is False and "no date" in out[0]["why"]
+
+
+# ---------------------------------------------------------------- one writer
+# Two machines, one log: each has its own config and state folder; "ssh" is a
+# plain local command here. The transport itself is tested in test_filing.py.
+
+KEEP = {"decision": "keep", "sender": "a@s.example", "date": "2026-12-01", "why": "w"}
+
+
+@pytest.fixture
+def two(tmp_path):
+    (tmp_path / "root").mkdir()
+    me = socket.gethostname().split(".")[0]
+    remote = f"env ORBIT_CONFIG={tmp_path}/host.yaml {sys.executable} {SCRIPT}"
+
+    class Two:
+        dir = tmp_path
+        log = tmp_path / "root/subs.jsonl"
+
+        def conf(self, name, sync_host, command):
+            (tmp_path / f"{name}.yaml").write_text(
+                f"root: {tmp_path}/root\nsubscriptions: subs.jsonl\n"
+                f"state_dir: {tmp_path}/state-{name}\n"
+                f"sync_host: {sync_host}\nsubscriptions_command: \"{command}\"\n")
+
+        def start(self, name, *args):
+            env = dict(os.environ, ORBIT_CONFIG=str(tmp_path / f"{name}.yaml"))
+            return subprocess.Popen([sys.executable, SCRIPT, *args], env=env, text=True,
+                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                    stderr=subprocess.PIPE)
+
+        def record(self, name, **rec):
+            return self.start(name, "record", "--json", json.dumps(rec))
+
+        def send(self, name, rec):
+            p = self.start(name, "record", "--forwarded")
+            return json.loads(p.communicate(json.dumps(rec))[0])
+
+        def rows(self):
+            return [json.loads(x) for x in self.log.read_text().splitlines()] \
+                if self.log.exists() else []
+    t = Two()
+    t.conf("host", me, "false")
+    t.conf("laptop", "some-other-mac", remote)
+    return t
+
+
+def test_off_the_sync_host_the_host_writes(two):
+    p = two.record("laptop", **{**KEEP, "sender": "Weekly <A@S.example>", "why": "留着 ' \" $HOME"})
+    out = json.loads(p.communicate()[0])
+    assert out["ok"] is True and out["host"] == "some-other-mac"
+    assert out["key"] == "sender:a@s.example"
+    row, = two.rows()
+    assert row["sender"] == "a@s.example" and row["why"] == "留着 ' \" $HOME" and row["ts"]
+    assert (two.dir / "state-host/subscriptions.lock").exists()
+    assert not (two.dir / "state-laptop").exists()
+
+
+def test_both_machines_at_once_lose_nothing(two):
+    ps = [two.record(m, **{**KEEP, "sender": f"{m}{i}@s.example"})
+          for i in range(20) for m in ("host", "laptop")]
+    for p in ps:
+        out, err = p.communicate()
+        assert json.loads(out)["ok"] is True, err
+    assert len({r["sender"] for r in two.rows()}) == len(two.rows()) == 40
+
+
+def test_a_host_that_did_not_write_is_a_failure(two):
+    two.conf("laptop", "some-other-mac", "sh -c 'exit 255'")
+    p = two.record("laptop", **KEEP)
+    out = json.loads(p.communicate()[0])
+    assert p.returncode == 1 and out["ok"] is False and two.rows() == []
+
+
+def test_a_bad_record_is_not_sent(two):
+    two.conf("laptop", "some-other-mac", f"touch {two.dir}/called")
+    p = two.record("laptop", decision="maybe", sender="a@s.example")
+    assert json.loads(p.communicate()[0])["ok"] is False
+    assert not (two.dir / "called").exists()
+
+
+def test_the_host_checks_what_it_is_sent(two):
+    sent = {"ts": "2026-12-01T10:15:00-07:00", **KEEP}
+    assert two.send("host", {**sent, "decision": "maybe"})["recorded"] is False
+    assert two.send("host", KEEP)["recorded"] is False           # no ts: not finished
+    assert two.send("laptop", sent)["recorded"] is False         # never passed on
+    assert two.rows() == []
+
+
+def test_sent_twice_is_one_line_decided_again_is_a_new_one(two):
+    sent = {"ts": "2026-12-01T10:15:00-07:00", **KEEP}
+    gone = {"ts": "2026-12-01T10:16:00-07:00", "decision": "unsubscribed",
+            "sender": KEEP["sender"], "date": KEEP["date"], "link": "l", "result": "ok"}
+    again = {**sent, "ts": "2026-12-01T10:17:00-07:00"}
+    for rec in (sent, sent, gone, again):
+        assert two.send("host", rec)["recorded"] is True
+    assert [r["decision"] for r in two.rows()] == ["keep", "unsubscribed", "keep"]

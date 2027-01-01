@@ -286,11 +286,18 @@ def test_a_due_date_removed_in_reminders_is_read_back_as_none(la):
     assert new(changed, "data-alarms") == []
 
 
-def test_a_due_date_given_to_a_dateless_reminder_comes_with_its_alarm(la):
+def test_a_due_date_given_to_a_null_reminder_comes_with_its_alarm(la):
     changed = ek_sync.reminder_reverse_changes(
-        attrs(due=None, alarms=None), B_MOVED)
+        attrs(due="null", alarms="[]"), B_MOVED)
     assert new(changed, "data-due") == B_MOVED
     assert new(changed, "data-alarms") == B_MOVED_ALARM
+
+
+def test_a_div_that_leaves_data_due_out_is_never_read_into(la):
+    """Omission says nothing about the date: the push leaves the one in
+    Reminders alone, and the reverse half writes none into the div."""
+    assert ek_sync.reminder_reverse_changes(
+        attrs(due=None, alarms=None), B_MOVED) == {}
 
 
 def test_relative_alarms_move_by_themselves_and_stay_as_written(la):
@@ -478,32 +485,54 @@ def test_a_div_that_cannot_be_written_keeps_the_date_in_reminders(
     assert line["action"] == "reverse-update" and line["ok"] is False
 
 
-def test_a_due_date_taken_out_through_ek_put_is_taken_off_in_reminders(world):
+def test_a_null_due_date_written_through_ek_put_clears_it_in_reminders(world):
+    """`set <id> data-due=null data-alarms='[]'`: the id is pending, so the
+    ledger wins and the date comes off, instead of being read back in."""
     confirmed(world)
-    ek_sync.mark_pending(["b"])
+    write_b(world, "null", "[]")
+
+    ek_sync._run("push", [str(world["led"])])
+
+    assert world["b"].due is None and world["b"].alarms() == []
+    assert div(world, "b")["data-due"] == "null"
+    assert "reverse-update" not in actions(world, "b")
+    assert ek_sync.load_pending()[0]["ids"] == {}
+
+
+def test_a_due_date_given_in_reminders_to_a_null_div_is_read_back(world):
+    """Nobody wrote the id since the last push: the null is older than the
+    date set on the phone, so the date stands and is not cleared."""
+    confirmed(world)
+    ek_sync.patch_source_div(str(world["led"]), "b",
+                             {"data-due": "null", "data-alarms": "[]"})
+
+    ek_sync._run("push", [str(world["led"])])
+
+    assert due(world, "b") == B_MOVED
+    assert json.loads(div(world, "b")["data-alarms"]) == B_MOVED_ALARM
+    assert world["b"].due.digits() == (2026, 12, 30, 9, 30)
+    assert world["b"].due_writes == 0
+
+
+def without_due(world):
     s = world["led"].read_text(encoding="utf-8")
     cut = s.rindex("     data-due=")
     s = s[:cut] + s[s.index("     data-completed", cut):]      # no due, no alarm
     world["led"].write_text(s, encoding="utf-8")
 
-    ek_sync._run("push", [str(world["led"])])
 
-    assert world["b"].due is None and world["b"].alarms() == []
-    assert "data-due" not in div(world, "b")
-
-
-def test_a_due_date_added_in_reminders_to_a_dateless_div_is_read_back(world):
+@pytest.mark.parametrize("mode", ["reverse", "push"])
+def test_a_div_that_leaves_data_due_out_keeps_out_and_apple_keeps_its_date(
+        world, mode):
     confirmed(world)
-    s = world["led"].read_text(encoding="utf-8")
-    cut = s.rindex("     data-due=")
-    s = s[:cut] + s[s.index("     data-completed", cut):]
-    world["led"].write_text(s, encoding="utf-8")
+    without_due(world)
 
-    ek_sync._run("push", [str(world["led"])])
+    ek_sync._run(mode, [str(world["led"])])
 
-    assert due(world, "b") == B_MOVED
+    assert "data-due" not in div(world, "b")
     assert world["b"].due.digits() == (2026, 12, 30, 9, 30)
     assert world["b"].due_writes == 0
+    assert "reverse-update" not in actions(world, "b")
 
 
 def test_a_full_run_reads_back_first_and_then_has_nothing_to_push(world):
@@ -587,4 +616,11 @@ def test_set_of_the_due_date_marks_the_reminder_and_other_fields_do_not(docs):
 def test_sync_of_a_reminder_id_marks_it(docs):
     """How a due date already corrected in the ledger is sent."""
     assert ek_put.main(["sync", "r1"]) == 0
+    assert pending() == {"r1"}
+
+
+def test_set_of_a_null_due_date_marks_the_reminder(docs):
+    """The documented way to make a reminder undated: it has to win its
+    push, or the date in Reminders would be read back in."""
+    assert ek_put.main(["set", "r1", "data-due=null", "data-alarms=[]"]) == 0
     assert pending() == {"r1"}

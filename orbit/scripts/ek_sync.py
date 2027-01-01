@@ -706,7 +706,11 @@ def reminder_reverse_changes(attrs, actual):
     stay as written, and so does a timed reminder that was kept without one.
     """
     old_raw = attrs.get("data-due")
-    old = json.loads(old_raw) if old_raw is not None else None
+    if old_raw is None:
+        # a div that leaves data-due out says nothing about the date: the
+        # push leaves the one in Reminders alone, and none is read into it
+        return {}
+    old = json.loads(old_raw)
     if _due_key(old) == _due_key(actual):
         return {}
     compact = lambda v: json.dumps(v, separators=(",", ":"))  # noqa: E731
@@ -764,11 +768,11 @@ def reminder_read_back(it, rem, hold=False):
     return "updated"
 
 
-def sync_reminders(items, push=False):
+def sync_reminders(items, push=True):
     """Forward pass for reminders. `push` says where the ledger wins on the
-    due date of an existing reminder: True = on every one (the old rule); a
-    set = only on those ids; False = on none. Everywhere else a due date
-    changed in Reminders is read into the div first."""
+    due date of an existing reminder: True = on every one (the old rule, and
+    the default); a set = only on those ids; False = on none. Everywhere else
+    a due date changed in Reminders is read into the div first."""
     if not items:
         return
 
@@ -907,9 +911,10 @@ def sync_reminders(items, push=False):
             if "hour" in due:
                 c.setHour_(due["hour"]); c.setMinute_(due.get("minute", 0))
             rem.setDueDateComponents_(c)
-        elif not due and have and not isinstance(push, bool) and eid in push:
-            # the due date was taken out through ek_put: take it off in
-            # Reminders too, or the next reverse run would read it back in
+        elif "data-due" in a and due is None:
+            # Explicit JSON null clears a due date; omission leaves it alone.
+            # (Where the ledger does not win, a date Reminders has was read
+            # into the div above, so this only clears what ek_put wrote.)
             rem.setDueDateComponents_(None)
         if a.get("data-priority"):
             rem.setPriority_(int(a["data-priority"]))

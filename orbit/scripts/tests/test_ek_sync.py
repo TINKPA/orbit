@@ -2721,6 +2721,142 @@ def rem_item(tmp_path, extra=""):
     return ek_sync.extract(str(f))
 
 
+class DatedReminder(ListReminder):
+    """Stateful EventKit boundary double; the real sync loop runs unchanged."""
+
+    def __init__(self, token, cal):
+        super().__init__(token, cal)
+        self.due = {"year": 2026, "month": 12, "day": 28}
+        self.due_writes = []
+        self._alarms = [_FakeAlarm(offset=0)]
+        self.removed_alarms = []
+
+    def setDueDateComponents_(self, due):
+        self.due = due
+        self.due_writes.append(due)
+
+    def alarms(self):
+        return list(self._alarms)
+
+    def removeAlarm_(self, alarm):
+        self._alarms.remove(alarm)
+        self.removed_alarms.append(alarm)
+
+
+def test_explicit_null_due_clears_existing_due_with_explicit_empty_alarms(
+        tmp_path, monkeypatch, emits):
+    store = ListStore(["Orbit Test"])
+    old = DatedReminder("buy", store.cals[0])
+    alarm = old.alarms()[0]
+    made, _ = wire_lists(monkeypatch, store, existing=[old])
+    items = rem_item(tmp_path, ' data-due="null" data-alarms="[]"')
+
+    ek_sync.sync_reminders(items)
+
+    assert old.due is None
+    assert old.due_writes == [None]
+    assert old.alarms() == []
+    assert old.removed_alarms == [alarm]
+    assert store.saved == [old] and made == []
+    assert one(emits, "update")["ok"] is True
+
+    # Repeating the explicit request never rewrites already-empty alarms.
+    ek_sync.sync_reminders(items)
+    assert old.due is None and old.removed_alarms == [alarm]
+    assert store.saved == [old, old] and made == []
+
+
+@pytest.mark.parametrize("due_attr", ["", ' data-due="{}"',
+                                    ' data-due="false"', ' data-due="0"',
+                                    ' data-due="[]"'])
+def test_non_null_or_omitted_due_preserves_existing_due(
+        tmp_path, monkeypatch, emits, due_attr):
+    store = ListStore(["Orbit Test"])
+    old = DatedReminder("buy", store.cals[0])
+    original_due, original_alarms = old.due, old.alarms()
+    wire_lists(monkeypatch, store, existing=[old])
+
+    ek_sync.sync_reminders(rem_item(
+        tmp_path, due_attr + ' data-alarms=\'[{"relativeOffset":0}]\''))
+
+    assert old.due is original_due and old.due_writes == []
+    assert old.alarms() == original_alarms and old.removed_alarms == []
+    assert store.saved == [old] and one(emits, "update")["ok"] is True
+
+
+def test_explicit_null_due_does_not_override_explicit_alarms(
+        tmp_path, monkeypatch, emits):
+    store = ListStore(["Orbit Test"])
+    old = DatedReminder("buy", store.cals[0])
+    original_alarms = old.alarms()
+    wire_lists(monkeypatch, store, existing=[old])
+
+    ek_sync.sync_reminders(rem_item(
+        tmp_path, ' data-due="null" data-alarms=\'[{"relativeOffset":0}]\''))
+
+    assert old.due is None
+    assert old.alarms() == original_alarms and old.removed_alarms == []
+    assert store.saved == [old] and one(emits, "update")["ok"] is True
+
+
+def test_omitted_due_preserves_legacy_omitted_alarm_behavior(
+        tmp_path, monkeypatch, emits):
+    store = ListStore(["Orbit Test"])
+    old = DatedReminder("buy", store.cals[0])
+    original_due = old.due
+    wire_lists(monkeypatch, store, existing=[old])
+
+    ek_sync.sync_reminders(rem_item(tmp_path))
+
+    assert old.due is original_due and old.due_writes == []
+    # The existing alarm sync treats omitted data-alarms as an empty list.
+    assert old.alarms() == []
+    assert store.saved == [old] and one(emits, "update")["ok"] is True
+
+
+@pytest.mark.parametrize("clock", [{}, {"hour": 9}, {"hour": 9, "minute": 30}])
+def test_due_components_still_set_a_date(tmp_path, monkeypatch, emits, clock):
+    class Components:
+        @classmethod
+        def alloc(cls):
+            return cls()
+
+        def init(self):
+            self.values = {}
+            return self
+
+        def setYear_(self, value):
+            self.values["year"] = value
+
+        def setMonth_(self, value):
+            self.values["month"] = value
+
+        def setDay_(self, value):
+            self.values["day"] = value
+
+        def setHour_(self, value):
+            self.values["hour"] = value
+
+        def setMinute_(self, value):
+            self.values["minute"] = value
+
+    store = ListStore(["Orbit Test"])
+    old = DatedReminder("buy", store.cals[0])
+    wire_lists(monkeypatch, store, existing=[old])
+    monkeypatch.setitem(sys.modules, "Foundation",
+                        types.SimpleNamespace(NSDateComponents=Components))
+    due = {"year": 2027, "month": 1, "day": 4, **clock}
+
+    ek_sync.sync_reminders(rem_item(
+        tmp_path, " data-due='" + json.dumps(due) + "' data-alarms='[]'"))
+
+    expected = dict(due)
+    if "hour" in clock:
+        expected.setdefault("minute", 0)
+    assert old.due.values == expected
+    assert store.saved == [old] and one(emits, "update")["ok"] is True
+
+
 def test_reminder_lists_finds_only_allowed_lists_that_exist():
     store = ListStore(["Other", "Shared", "Shared", "Orbit Test"])
     got = ek_sync.reminder_lists(store)

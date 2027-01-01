@@ -525,7 +525,8 @@ def validate_item(it, which):
                     % (a["data-place"], a["data-place"]))
     if it["kind"] == "ek-reminder":
         if "data-due" in a and not a["data-due"].strip():
-            errs.append("data-due is empty; leave it out for no due date")
+            errs.append("data-due is empty; null clears the date, "
+                        "leaving it out changes nothing")
         _check_due(_json_attr(a, "data-due", errs), errs)
         if "data-start" in a:
             errs.append("a reminder has data-due, not data-start")

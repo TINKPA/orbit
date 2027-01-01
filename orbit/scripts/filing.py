@@ -18,6 +18,14 @@ filings <root>/.orbit/filings.jsonl).
 Read-only except `index` (writes its cache) and `record` (appends one line).
 Never moves or deletes anything.
 
+The log has one writer, the sync host (`sync_host`, host_log.py): two machines appending to
+a cloud-synced file lose lines, because the cloud keeps one whole version.
+Elsewhere `record` checks the filing here (the file is here, the cloud may not
+have carried it over yet) and sends the line to the sync host through
+`filing_command`. `recorded: true` means the line was read back from the log
+there. `lookup` and `log` read this machine's copy, which follows when the
+cloud has synced.
+
 Exit codes: 0 ok, 1 a check failed (bad name, record rejected, duplicate
 with --fail-on-dup), 2 usage / config error.
 """
@@ -30,7 +38,9 @@ import stat
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import host_log
 import orbit_config
+from host_log import tilde
 from orbit_config import read_file as read_yaml  # PyYAML if present, else the built-in subset parser
 
 SF_DATALESS = 0x40000000          # macOS iCloud placeholder: reading it would trigger a download
@@ -65,6 +75,10 @@ def load_config():
         "money_flow_destination": c.money_flow["destination"],
         "money_flow_uploads": c.money_flow["uploads_dir"],
         "sources": CORE_SOURCES | set(c.extra_sources),
+        "sync_host": c.sync_host,
+        "is_sync_host": c.is_sync_host(),
+        "filing_command": c.filing_command,
+        "lock": os.path.join(c.state_dir, "filings.lock"),
     }
 
 
@@ -93,11 +107,6 @@ def sha256(path):
 
 def is_dataless(st):
     return bool(getattr(st, "st_flags", 0) & SF_DATALESS)
-
-
-def tilde(p):
-    home = os.path.expanduser("~")
-    return ("~" + p[len(home):]) if p and p.startswith(home + os.sep) else p
 
 
 # ---------------------------------------------------------------- index
@@ -300,7 +309,9 @@ def cmd_check(cfg, args):
 REQUIRED = ("source", "original", "kind", "dest")
 
 
-def validate(rec, cfg):
+def validate(rec, cfg, here=True):
+    """here=False: a line another machine sent. It checked that dest exists;
+    the cloud may not have brought the file to this machine yet."""
     errs = []
     for k in REQUIRED:
         if not rec.get(k):
@@ -322,7 +333,7 @@ def validate(rec, cfg):
             errs.append(f"dest name: {err}")
         if dest and not dest.startswith(cfg["vault"] + os.sep):
             errs.append(f"vault dest must be under {tilde(cfg['vault'])}")
-    if dest and not os.path.exists(dest):
+    if here and dest and not os.path.exists(dest):
         errs.append("dest does not exist yet: record after the move, not before")
     if kind == "money-flow" and not local and not (rec.get("mf_id") or rec.get("mf_status") in ("dedup", "near_dup")):
         errs.append("money-flow filings to an external tool need mf_id (or mf_status dedup/near_dup)")
@@ -333,26 +344,37 @@ def validate(rec, cfg):
     return errs
 
 
+def log_of(cfg):
+    return host_log.HostLog(cfg["filings"], cfg["lock"], cfg["filing_command"],
+                            cfg["sync_host"], cfg["is_sync_host"])
+
+
+def not_recorded(errs):
+    print(json.dumps({"recorded": False, "errors": errs}, ensure_ascii=False))
+    return 1
+
+
 def cmd_record(cfg, args):
+    if "--forwarded" in args:
+        return log_of(cfg).receive(lambda rec: validate(rec, cfg, here=False))
     if "--json" not in args or args.index("--json") + 1 >= len(args):
         print("usage: filing.py record --json '{...}'", file=sys.stderr)
         return 2
     try:
         rec = json.loads(args[args.index("--json") + 1])
     except ValueError as e:
-        print(json.dumps({"recorded": False, "errors": [f"bad json: {e}"]}))
-        return 1
+        return not_recorded([f"bad json: {e}"])
     rec.setdefault("date", datetime.date.today().isoformat())
     errs = validate(rec, cfg)
     if errs:
-        print(json.dumps({"recorded": False, "errors": errs}, ensure_ascii=False))
-        return 1
-    rec = {"schema_version": SCHEMA_VERSION,
-           "ts": datetime.datetime.now().astimezone().isoformat(timespec="seconds"), **rec}
-    os.makedirs(os.path.dirname(cfg["filings"]), exist_ok=True)
-    with open(cfg["filings"], "a", encoding="utf-8") as fh:
-        fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
-    print(json.dumps({"recorded": True, "file": tilde(cfg["filings"])}, ensure_ascii=False))
+        return not_recorded(errs)
+    rec = {"schema_version": SCHEMA_VERSION, "ts": host_log.now(), **rec}
+    if rec["kind"] in KEPT and not cfg["is_sync_host"]:
+        rec["dest"] = tilde(rec["dest"])          # the home folder may differ there
+    facts, errs = log_of(cfg).write(json.dumps(rec, ensure_ascii=False))
+    if errs:
+        return not_recorded(errs)
+    print(json.dumps({"recorded": True, **facts}, ensure_ascii=False))
     return 0
 
 

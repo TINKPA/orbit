@@ -9,7 +9,9 @@ A recorded meeting keeps two files, side by side under one name.
 | File | `meetings/YYYY-MM-DD_HHMM_<topic>.<ext>` | `meetings/YYYY-MM-DD_HHMM_<topic>.md` |
 
 There is no third file. Minutes, a summary or a separate notes file would
-each be a subset of the reading text, and a subset is a second copy. The
+each be a subset of the reading text kept somewhere else, and that is a
+second copy. The reading text opens with its own abstract, as a paper does:
+one paragraph that is part of the text and changes with it. The
 headings of the reading text, read top to bottom, are the minutes. To-dos
 live in the ledger. The calendar event holds the title and a path.
 
@@ -60,6 +62,11 @@ error.
 - Recording: 2026-11-04_1400_benchmark-scope.m4a
 - Terms normalised: <heard> → <written>; …
 
+## Abstract
+
+One paragraph: why the meeting was held, what was presented or asked, what
+was decided, where people disagreed, what is still open, who does what next.
+
 ## Benchmark scope cut from 5 environments to 3; multi-agent part dropped
 
 [00:04:10] <Who> proposed …, because …. <Who> objected: …
@@ -72,6 +79,17 @@ error.
 
 ## My notes
 ```
+
+The abstract:
+
+- One paragraph of prose under `## Abstract` (in the text's own language; a
+  Chinese text uses `## 摘要`), right after the header lines. No list, no
+  timestamps, about 150 to 250 words.
+- It is the way in, not a record: a reader who stops after it knows what the
+  meeting was for and how it came out, and whether to read on.
+- Written last, from the finished text. Every statement in it is in the body
+  below, with the same names and numbers; it decides nothing and adds nothing.
+- When the body is corrected, the abstract is corrected with it.
 
 What is kept and what is dropped:
 
@@ -105,7 +123,8 @@ How it is arranged:
   `[Decision]`, `[To-do]` with who, what and by when as said. The markers
   are written in the text's own language (a Chinese text uses `【决定】` and
   `【待办】`) and spelled the same way in every meeting of the unit. There
-  are no collected lists of decisions or to-dos anywhere in the file.
+  are no collected lists of decisions or to-dos anywhere in the file; the
+  abstract names them in its prose and is not such a list.
 - Add nothing: no inferences, no judgements, no "sensible next steps" that
   nobody said.
 - Exception, post-meeting fact check: a checkable fact stated wrongly in the
@@ -116,7 +135,8 @@ How it is arranged:
 file, and holds the owner's own insights from reading. The agent creates the
 empty heading and never writes, edits or tidies anything under it.
 
-Pass: someone who missed the meeting reads only the headings and knows what
+Pass: someone who missed the meeting reads only the abstract and knows what
+it was about and how it ended; reads only the headings and knows what
 was decided and what is open; someone who reads the whole text has missed
 nothing that was said.
 

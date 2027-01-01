@@ -303,7 +303,8 @@ another one.
    Required: `source`, `original`, `kind`, `dest`; `sha256` for anything
    kept. Write it after the move (dest must exist). `note`, if any, stays
    under 200 characters; the story belongs in the calendar record. No match
-   in step 4 → omit `project` and `ledger_id`.
+   in step 4 → omit `project` and `ledger_id`. Any machine may run it; the
+   sync host writes the line (`references/inbox.md`, step 8).
 
 **A filing is complete only when both the `filings.jsonl` line and every
 matched home's calendar record exist.** The two point at each other through

@@ -138,6 +138,14 @@ def test_sync_host_and_the_derived_put_command(tmp_path, monkeypatch):
     assert local.ek_put_command.startswith("python3 ") and "ek_put.py" in local.ek_put_command
 
 
+def test_the_filing_command_is_derived_or_explicit(tmp_path):
+    c = cfg_from(tmp_path, "sync_host: writer\n")
+    assert c.filing_command.startswith("ssh writer 'python3 ") \
+        and c.filing_command.endswith("/filing.py'")
+    c = cfg_from(tmp_path, "sync_host: writer\nfiling_command: \"ssh w 'x'\"\n")
+    assert c.filing_command == "ssh w 'x'"
+
+
 def test_ek_section_is_read_as_a_fallback(tmp_path):
     c = cfg_from(tmp_path, "ek:\n  reminder_list: Tasks\n  state_dir: /tmp/x\n")
     assert c.reminder_list == "Tasks" and c.state_dir == "/tmp/x"

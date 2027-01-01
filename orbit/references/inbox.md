@@ -146,6 +146,17 @@ uv run scripts/filing.py record --json '{"source":"downloads","original":"scan_0
 uv run scripts/filing.py log --days 7
 ```
 
+`"recorded": true` means the line was read back from the log. Anything else
+is not recorded: fix what `errors` says and run it again.
+
+Run it on any machine. With a remote `sync_host` the line is checked here and
+written there over `filing_command`, because two machines appending to one
+cloud-synced file lose lines without an error. When the sync host does not
+answer, nothing is written: leave the filing open and record it later; never
+append to the log by hand. `lookup` and `log` read this machine's copy, so a
+line just recorded shows up there only after the cloud has synced; do not
+record a second time because it is not visible yet.
+
 | Field | Rule |
 |---|---|
 | `source` | One of the registered sources (below) |

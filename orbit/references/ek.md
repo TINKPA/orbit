@@ -15,8 +15,9 @@ Scripts: `scripts/ek_put.py` (the only writer of ledgers) and
 | `homes` | `10_Projects/*`, `20_Areas/*`, `99_Archives/*` | Globs (relative to `root`) whose matches are homes |
 | `sync_host` | `local` | Machine that owns the ledgers and runs the loop |
 | `calendars` | `default: Personal` plus a category map | Calendars ek may write: the map's values. `default` is used when nothing else applies |
-| `reminder_list` | `Orbit` | The Reminders list ek writes to by default |
+| `reminder_list` | `Orbit` | The Reminders list of a reminder that names no other |
 | `reminder_lists` | `[]` | Other existing lists a reminder may name with `data-list` |
+| `reminder_states` | `{}` | The Reminders list of each state (`data-state`); section 6 |
 | `state_dir` | `~/.orbit/ek` | Log, locks, push state on the sync host |
 | `push_job` | empty | launchd job that runs the push; empty = `ek_put.py` runs it as a child process |
 | `notes_marker` | `Notes` | Word in the delimiter of the block the loop owns inside an event's notes |
@@ -64,7 +65,7 @@ All keys are documented in `references/config.md`.
 Done: set data-completed="YYYY-MM-DD". Retire: set data-deleted="YYYY-MM-DD";
 never delete the div.</p>
 <!-- template (commented divs are never parsed)
-<div class="ek-reminder" id="home-slug-YYYYMMDD"
+<div class="ek-reminder" id="home-slug-YYYYMMDD" data-state="deadline"
      data-due='{"year":2026,"month":1,"day":1,"hour":23,"minute":59}'
      data-completed="">
   Imperative title in English
@@ -112,10 +113,11 @@ part of the title and pushed as the calendar title.
 | Attribute | Value | Notes |
 |---|---|---|
 | `id` | `home-slug-yyyymmdd` | Required. See section 3 |
-| `data-due` | `{"year":…,"month":…,"day":…,"hour":…,"minute":…}` or `null` | JSON date components; hour/minute optional. Explicit `null` clears an existing due date; omission leaves it unchanged. A date changed in the Reminders app is read back (section 5) |
-| `data-alarms` | `[{"absoluteDate":"2026-09-15T23:59:00-07:00"}]` or `[]` | For a dated reminder, exactly one alarm at the due moment. Explicit `[]` clears alarms; more alarms hijack the displayed time |
+| `data-state` | `deadline` / `scheduled` / `next` / `waiting` / `someday` | Where the reminder stands. Decides its list (section 6) and whether it has a date and an alarm (below) |
+| `data-due` | `{"year":…,"month":…,"day":…,"hour":…,"minute":…}` or `null` | JSON date components; hour/minute optional. Only for a real day. Explicit `null` clears an existing due date; omission leaves it unchanged. A date changed in the Reminders app is read back (section 5) |
+| `data-alarms` | `[{"absoluteDate":"2026-09-15T23:59:00-07:00"}]` or `[]` | For a `deadline` or `scheduled` reminder, exactly one alarm at the due moment. Explicit `[]` clears alarms; more alarms hijack the displayed time |
 | `data-priority` | `1` / `5` / `9` | High / medium / low |
-| `data-list` | `Family` | Optional. The Reminders list, one of `reminder_lists`; absent means `reminder_list` (section 6) |
+| `data-list` | `Family` | Optional. A list other people see, one of `reminder_lists`; it comes before the state's list (section 6) |
 | `data-completed` | `""` or `YYYY-MM-DD` | Empty on creation. Section 5 |
 | `data-deleted` | `YYYY-MM-DD` | Retires the entry. Section 5 |
 | `data-uid` | Apple external identifier | **System field.** Written by the loop only |
@@ -127,9 +129,31 @@ an existing Apple due date. Alarm sync is independent and unchanged:
 `data-alarms='[]'` explicitly clears alarms, a nonempty array remains the
 requested alarm set, and an omitted `data-alarms` still means an empty set.
 
-Defaults when the user gives less:
-- A due date without a time: due that day at 23:59 (deadline semantics).
-- "Remind me" with neither date nor time: next day 09:00.
+The state says what the date means, and the writer refuses a div where the
+two do not go together. Choosing the state is a judgement:
+`references/reminder-states.md` has what each one holds and the questions
+to ask.
+
+| `data-state` | `data-due` | `data-alarms` |
+|---|---|---|
+| `deadline` | Required: the last moment, set from outside | One, at the due moment |
+| `scheduled` | Required: the day it can be done, or the day the owner chose | One, at the due moment |
+| `next` | None: `null` | None (absent or `[]`) |
+| `waiting` | Optional: the day to ask again | None |
+| `someday` | None | None |
+
+When the user gives less:
+- A last day without a time: due that day at 23:59.
+- Neither date nor time ("remind me to…"): no date and no alarm. With a
+  state it is `next`. A date is never made up.
+- A new reminder that says its state and leaves `data-due` out is written
+  with `data-due="null"`: it has no date, and one given to it later in the
+  Reminders app is read back (section 5).
+
+With `reminder_states` set, a new reminder must say its state; `put`
+refuses one that does not. A reminder already in a ledger without
+`data-state` keeps working as before: it has whatever date its div
+gives it and lives in `reminder_list` or its `data-list`.
 
 ### ek-event
 
@@ -228,7 +252,9 @@ place.py show happypaw-club-westside                   # the data-structuredLoca
 ## 3. Ids
 
 - Format `<home-short>-<slug>-<yyyymmdd>`, lower case, letters, digits, `-`,
-  `_` only. Example: `ex101-hw1-20260915`.
+  `_` only. Example: `ex101-hw1-20260915`. The date is the due day; for a
+  reminder without one, the day it was written. It never follows a later
+  change of date or state.
 - **Globally unique across every ledger, and never changed.** Upserts,
   completion in both directions, and deletion all locate the entry by id.
   The same id in two ledgers makes the loop refuse both (`duplicate-id`).
@@ -273,8 +299,9 @@ Use for each:
 - Whichever side changes first wins. Completion only moves forward:
   re-putting a div with an empty `data-completed` does not reopen it.
 - **The tick and the due date come back from a reminder, nothing else.**
-  A new title or an untick made in the Reminders app is not read back, and
-  the next push sets the ledger's title again. Rename, reopen or retire a
+  A new title, an untick or a move to another state's list made in the
+  Reminders app is not read back, and the next push sets the ledger's
+  title and list again. Rename, change the state, reopen or retire a
   reminder through `ek_put.py`.
 - A reminder deleted in the Reminders app (or moved to a list ek does not
   watch) is reported as `reminder-missing` and not recreated. Retire it with
@@ -295,6 +322,13 @@ written as the sync host's wall-clock time for the same moment.
 
 A div that leaves `data-due` out is outside this: the push leaves the date
 in Reminders alone (section 2), and none is read into the div.
+
+A reminder that says its state keeps state and date together when the date
+comes from the app, and `data-state` is written with it (`reverse-update`):
+a date given to a `next` or `someday` reminder makes it `scheduled`; a date
+taken off a `deadline` or `scheduled` one makes it `next`, with no alarm; a
+`waiting` reminder takes or loses its date, stays `waiting` and gets no
+alarm. The next push moves the reminder to the list of its new state.
 
 Only the due date is watched. An alarm changed by itself in the app is not
 read back, and the next push sets the ledger's alarm again. A reminder
@@ -360,17 +394,26 @@ and never resurrects an event deleted in Apple.
 
 ## 6. Where entries go in Apple
 
-- Reminders: the list `reminder_list` (created if missing), shared by all
-  homes. A reminder that belongs elsewhere names its list:
-  `data-list="Family"`, one of `reminder_lists` in `orbit.yaml`. Those
-  lists must already exist; a missing one is an error and nothing is
-  written. With `data-list` the ledger decides: `ek_put.py set <id>
-  data-list=<name>` moves the Apple reminder (remove and re-create: EventKit
-  cannot re-home a saved reminder, so `data-uid` changes), and one dragged elsewhere on
-  the phone is moved back. Without it, a new reminder goes to
-  `reminder_list` and an existing one stays in whichever allowed list the
-  user put it. The loop searches every allowed list, so a reminder is
-  never duplicated by a move between them.
+- Reminders: the ledger names the list, in this order.
+  1. `data-list`, one of `reminder_lists`: a list other people see (a
+     home's `list:` in `homes_vocab` writes it into new reminders). It
+     holds every state; the state still decides date and alarm. These
+     lists must already exist: a missing one is an error and nothing is
+     written.
+  2. The list of its `data-state` in `reminder_states`. A state list that
+     does not exist yet is made when the first reminder needs it
+     (`list-created`), in the account new reminders go to. `data-list`
+     never names a state's list: the state does.
+  3. Neither (no `data-state`, or a state `reminder_states` gives no list):
+     a new reminder goes to `reminder_list` (created if missing), and an
+     existing one stays in whichever allowed list the user put it.
+
+  Where 1 or 2 names the list, the ledger decides: `ek_put.py set <id>
+  data-state=<state>` (or `data-list=<name>`) moves the Apple reminder
+  (remove and re-create: EventKit cannot re-home a saved reminder, so
+  `data-uid` changes), and one dragged elsewhere on the phone is moved
+  back. The loop searches every allowed list, so a reminder is never
+  duplicated by a move between them.
 - Events: the calendar the `data-calendar` row of the attribute table
   above gives (the order is kept there only). Calendars must already exist in the user's iCloud account; calendars created
   by scripts are local-only and never reach the phone, so ek never creates one.
@@ -408,16 +451,21 @@ items. Putting the only writer where the loop runs removes both.
 ```sh
 # upsert one or more divs by id (stdin); a missing ledger is created
 ek_put.py put 10_Projects/2026_Course_EX101/admin/reminder.html <<'EOF'
-<div class="ek-reminder" id="ex101-hw1-20260915"
+<div class="ek-reminder" id="ex101-hw1-20260915" data-state="deadline"
      data-due='{"year":2026,"month":9,"day":15,"hour":23,"minute":59}'
      data-alarms='[{"absoluteDate":"2026-09-15T23:59:00-07:00"}]'
      data-priority="1" data-completed="">
   Submit HW 1 report to the course site
 </div>
+<div class="ek-reminder" id="ex101-ask-ta-20260901" data-state="next"
+     data-completed="">
+  Ask the TA which dataset the project may use
+</div>
 EOF
 ek_put.py get <id>                         # current div as the sync host has it
 ek_put.py append <id> <<< '<p>More.</p>'   # add to the body (bare text gets <p>)
 ek_put.py set <id> data-completed=2026-09-14
+ek_put.py set <id> data-state=waiting      # asked; now their move
 ek_put.py init 20_Areas/Finance_Planning   # both empty ledgers for a home
 ek_put.py put <ledger> --no-sync < divs.html; ek_put.py sync <id> <id>
 ```
@@ -425,13 +473,14 @@ ek_put.py put <ledger> --no-sync < divs.html; ek_put.py sync <id> <id>
 Ledger paths are relative to `root`. What `ek_put.py` guarantees:
 - **Validation before write**, the same checks the loop applies: valid JSON,
   calendar in `calendars`, start/end shapes, type matches ledger, id
-  syntax and global uniqueness, non-empty title. A bad div never reaches a
+  syntax and global uniqueness, non-empty title, a reminder's state with
+  its date and alarm. A bad div never reaches a
   ledger. Several divs in one `put` are all validated first; one bad div
   rejects the batch.
 - **Upsert keeps system state.** Re-putting a div carries over `data-uid`,
   and any `data-completed` / `data-deleted` already set, from the old row.
-  `data-calendar`, `data-list` and `data-here` are kept too when the new div
-  leaves them out; to change one, name the new value.
+  `data-calendar`, `data-list`, `data-state` and `data-here` are kept too
+  when the new div leaves them out; to change one, name the new value.
 - **One put is written whole or not at all.** Every div is checked first
   (including the id living in another ledger and the home's default), then
   the ledger is written once. Write `id="…"` in double quotes and a `>`
@@ -444,8 +493,9 @@ Ledger paths are relative to `root`. What `ek_put.py` guarantees:
   as it would be written with the same rules as `put` (real dates, readable
   `data-due` and alarms). One attribute given twice is refused: over ssh,
   quote the whole remote command so a JSON value arrives as one argument.
-- The loop reports a div it still cannot read as `error-invalid` and goes on
-  with the others.
+- The loop reports a div it still cannot read, or a reminder whose state
+  does not fit its date or alarm (a hand edit), as `error-invalid` and goes
+  on with the others.
 - After every write except `get` and `init`, it triggers a push and waits for
   that run (section 8). Its output is the read-back; no manual kickstart or
   log reading is needed.
@@ -902,7 +952,7 @@ Never make the first run unattended: an unanswered prompt hangs the job.
 
 | Line | Meaning |
 |---|---|
-| `sync: verdict, ok: true` | The push run handled this id; `actions` lists what it did (`create`, `update`, `update-title`, `update-notes`, `forward-completed`, `delete`, ...) and `uid` |
+| `sync: verdict, ok: true` | The push run handled this id; `actions` lists what it did (`create`, `update`, `update-title`, `update-notes`, `forward-completed`, `delete`, ...) and `uid`; for a reminder also its `state`, the `list` the ledger named and a move between lists (`moved`) |
 | `sync: verdict, ok: false` | The run touched this id and an action failed; `err` says why |
 | `sync: no-op, ok: true` | The run had nothing to do for the id (completed reminder, already-ticked item, month-level or record-only entry) |
 | `sync: unverified, ok: false` | The run could not read some ledgers, so silence about this id proves nothing |
@@ -916,7 +966,7 @@ collision); `2` not running on the sync host; `3` sync failed or timed out;
 **An entry is done only when its verdict is `ok: true`.** Written to disk is
 not synced; never report "reminder created" on a write alone. After a good
 verdict, tell the user in plain words what Apple now shows ("due Sep 15
-23:59, alarm at due time, list Orbit"). On a remote sync host, an EventKit
+23:59, alarm at due time, list Deadlines"; "no date, list Next Actions"). On a remote sync host, an EventKit
 read over ssh sees an empty store even when access is granted; the log
 verdict is the authoritative read-back there.
 
@@ -931,6 +981,7 @@ Loop actions worth knowing when a verdict is not clean:
 | `push-state` | `fallback`: no usable push state, the ledger won on every event and reminder; `settled`: ids sent and cleared |
 | `reverse-missing` | Event gone from Apple; not recreated, div untouched. `audit` lists the ids of the last finished reverse run as a `gone-from-calendar` note |
 | `reminder-missing` | Reminder with a stored uid gone from Apple; not recreated |
+| `list-created` | A state's Reminders list did not exist and was made for this reminder |
 | `reverse-conflict` | Id matches several Apple events; nothing written, a human must choose |
 | `push-update` | Push mode: ledger values overrode Apple (`changed` lists them) |
 | `push-skip-adopted` | Push mode: adopted event left as the user made it |

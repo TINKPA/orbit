@@ -31,6 +31,10 @@ SKILL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # The domain folder names are part of the Orbit standard, not per-user.
 PROJECTS_DIR = "10_Projects"
 AREAS_DIR = "20_Areas"
+# what a reminder can be, by whose move it is and whether a day binds it
+# (references/reminder-states.md). The words are fixed; orbit.yaml names the
+# Reminders list of each (reminder_states).
+REMINDER_STATES = ("deadline", "scheduled", "next", "waiting", "someday")
 
 DEFAULTS = {
     "version": 1,
@@ -69,6 +73,11 @@ DEFAULTS = {
     # list shared with the household). They must already exist: only
     # reminder_list is ever created.
     "reminder_lists": [],
+    # state -> Reminders list (REMINDER_STATES below). A reminder that says
+    # its state with data-state goes to that state's list. Empty: every
+    # reminder goes to reminder_list. A list named only here is created when
+    # first needed, like reminder_list.
+    "reminder_states": {},
     "state_dir": "~/.orbit/ek",
     # launchd job that runs the push (`ek_sync.py --push`). Empty: ek_put runs
     # the push itself as a child process. Set it when the process calling
@@ -307,6 +316,7 @@ class Config:
         extra = get("reminder_lists") or []
         self.reminder_lists = [str(x) for x in
                                ([extra] if isinstance(extra, str) else extra)]
+        self.reminder_states = self._read_states(get("reminder_states"))
         self.state_dir = _expand(get("state_dir"))
         self.push_job = str(get("push_job") or "")
         self.outbox_stale_minutes = int(get("outbox_stale_minutes"))
@@ -329,6 +339,22 @@ class Config:
         self._filing_command = str(get("filing_command") or "")
         self._subscriptions_command = str(get("subscriptions_command") or "")
         self._sync_python = get("sync_python")
+
+    @staticmethod
+    def _read_states(raw):
+        """{state: list name} of reminder_states. A name that is not a state
+        raises: a misspelt state would send its reminders to the default
+        list without a word."""
+        if not raw:
+            return {}
+        if not isinstance(raw, dict):
+            raise ValueError("reminder_states is a map of state: list name")
+        unknown = sorted(str(k) for k in raw if str(k) not in REMINDER_STATES)
+        if unknown:
+            raise ValueError("reminder_states: %s is not a state (%s)" % (
+                ", ".join(unknown), ", ".join(REMINDER_STATES)))
+        return {k: str(raw[k]).strip() for k in REMINDER_STATES
+                if raw.get(k) and str(raw[k]).strip()}
 
     def _read_areas(self):
         """({group: {holds, not}}, [flat system areas]) of areas_vocab. A
@@ -360,12 +386,22 @@ class Config:
         return tuple(out)
 
     @property
-    def allowed_reminder_lists(self):
-        """Every Reminders list the loop may write and searches: reminder_list
-        first, then reminder_lists."""
+    def named_reminder_lists(self):
+        """The lists a div may name with data-list: reminder_list first, then
+        reminder_lists."""
         out = [self.reminder_list]
         for v in self.reminder_lists:
             if v and v not in out:
+                out.append(v)
+        return tuple(out)
+
+    @property
+    def allowed_reminder_lists(self):
+        """Every Reminders list the loop may write and searches:
+        named_reminder_lists, then the state lists."""
+        out = list(self.named_reminder_lists)
+        for v in self.reminder_states.values():
+            if v not in out:
                 out.append(v)
         return tuple(out)
 
@@ -487,6 +523,7 @@ class Config:
                 "allowed_calendars": list(self.allowed_calendars),
                 "reminder_list": self.reminder_list,
                 "reminder_lists": self.reminder_lists,
+                "reminder_states": self.reminder_states,
                 "allowed_reminder_lists": list(self.allowed_reminder_lists),
                 "state_dir": self.state_dir, "push_job": self.push_job,
                 "outbox": self.outbox,

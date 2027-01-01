@@ -7,6 +7,7 @@ first child element = title, data-* = literal EventKit / RFC 5545 values) and
 syncs them:
 
   ek-reminder -> the div's data-list (one of `reminder_lists`), else the
+                 list of its data-state (`reminder_states`), else the
                  Reminders list `reminder_list` (orbit.yaml)
   ek-event    -> the div's data-calendar, else the calendar its home's
                  category maps to in `calendars` (orbit.yaml)
@@ -57,15 +58,18 @@ import traceback
 from html.parser import HTMLParser
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import ek_states  # noqa: E402
 import orbit_config  # noqa: E402
 
 CFG = orbit_config.load()
 
 LIST_NAME = CFG.reminder_list
 # Every Reminders list the loop may write, and the whole search space of the
-# reminder passes: LIST_NAME (the default, created if missing) plus the lists
-# a div may name with data-list. Those are never created: a shared list made
-# by a script would be a private look-alike, not the one the household sees.
+# reminder passes: LIST_NAME (the default, created if missing), the lists a
+# div may name with data-list, and the state lists. The data-list ones are
+# never created: a shared list made by a script would be a private
+# look-alike, not the one the household sees. A state list is the owner's
+# own and is made when a reminder first needs it.
 ALLOWED_LISTS = CFG.allowed_reminder_lists
 # Events go into calendars the user already has; a div picks one with
 # data-calendar (exact name, emoji included), else its home's category picks
@@ -577,16 +581,17 @@ def reminder_lists(store):
     return out
 
 
-def ensure_list(store, EventKit):
+def ensure_list(store, EventKit, name=None):
+    name = name or LIST_NAME
     for c in store.calendarsForEntityType_(1):
-        if c.title() == LIST_NAME:
+        if c.title() == name:
             return c
     cal = EventKit.EKCalendar.calendarForEntityType_eventStore_(1, store)
-    cal.setTitle_(LIST_NAME)
+    cal.setTitle_(name)
     cal.setSource_(store.defaultCalendarForNewReminders().source())
     ok, err = store.saveCalendar_commit_error_(cal, True, None)
     if not ok:
-        sys.exit(f"Could not create Reminders list {LIST_NAME}: {err}")
+        sys.exit(f"Could not create Reminders list {name}: {err}")
     return cal
 
 
@@ -725,6 +730,16 @@ def reminder_reverse_changes(attrs, actual):
             want = [{"absoluteDate": _due_moment(actual)}]
     elif absolute:
         want = []
+    # a reminder that says its state keeps state and date together: a date
+    # given in the app to one that had none makes it scheduled, a date taken
+    # off one that needs it makes it next, and a state without an alarm
+    # (waiting, next) gets none with its new date
+    state = ek_states.state_of(attrs)
+    then = ek_states.state_for_date(state, bool(actual))
+    if then != state:
+        changed[ek_states.ATTR] = {"old": state, "new": then}
+    if then in ek_states.RULES and not ek_states.RULES[then][1]:
+        want = [] if alarms else None
     if want is not None and _wanted_alarm_keys(
             {"data-alarms": compact(want)}) != _wanted_alarm_keys(attrs):
         changed["data-alarms"] = {"old": alarms_raw, "new": compact(want)}
@@ -843,10 +858,30 @@ def sync_reminders(items, push=True):
             # differs was changed in Reminders, and it is the one that stands
             if reminder_read_back(it, rem) in ("raced", "failed"):
                 return
-        # data-list names the list and the ledger decides: a reminder found in
-        # another list is moved. Without data-list a new reminder goes to the
-        # default list and an existing one stays wherever the user put it.
-        want = a.get("data-list", "").strip()
+        bad = ek_states.errors(a)
+        if bad:
+            # a hand edit: the writer refuses such a div. Pushing half of it
+            # would ring an alarm the state says does not exist.
+            emit({"kind": "reminder", "id": eid, "action": "error-invalid",
+                  "ok": False, "uid": item_uid(a), "err": "; ".join(bad)})
+            return
+        # The ledger names the list with data-list, else with data-state,
+        # and then decides: a reminder found in another list is moved. A
+        # reminder that names neither goes to the default list when new and
+        # stays wherever the user put it afterwards.
+        state = ek_states.state_of(a)
+        want = ek_states.list_for(CFG, a)
+        if want and want not in lists and want in CFG.reminder_states.values() \
+                and want not in CFG.named_reminder_lists:
+            try:
+                lists[want] = ensure_list(store, EventKit, want)
+            except SystemExit as e:     # this reminder waits; the run goes on
+                emit({"kind": "reminder", "id": eid, "action": action,
+                      "ok": False, "list": want, "state": state,
+                      "err": "%s; nothing written" % e})
+                return
+            emit({"kind": "reminder", "id": eid, "action": "list-created",
+                  "list": want, "state": state})
         if want and want not in lists:
             emit({"kind": "reminder", "id": eid, "action": action, "ok": False,
                   "err": "Reminders list %r %s; nothing written" % (
@@ -936,6 +971,8 @@ def sync_reminders(items, push=True):
                "ok": bool(ok), "uid": uid, "err": str(err) if err else None}
         if want:
             out["list"] = want
+        if state:
+            out["state"] = state
         if moved:
             out["moved"] = moved
         emit(out)

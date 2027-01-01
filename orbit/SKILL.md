@@ -68,9 +68,9 @@ git repo.
 | `review [name]` / `retire <name>` | Periodic review of areas; retire a stopped area | `references/units.md` |
 | `link [name]` | Symlink related Vault files into a unit and record it | `references/units.md`, `references/vault.md` |
 | `inbox` | File everything in the inbox to zero | `references/inbox.md` |
-| `log` | Write a session's work into the unit's calendar; dated to-dos become reminders | `references/log.md` |
+| `log` | Write a session's work into the unit's calendar; to-dos become reminders, each with its state | `references/log.md` |
 | `mail` | Sweep the mailbox to zero: read each thread, check its unit's state, file the `.eml`, update calendar and reminders, trash the mail copy, then show what is due | `references/mail.md`, `references/inbox.md` |
-| `pickup` | List due reminders, pick one, do it in its unit, tick it off | `references/pickup.md` |
+| `pickup` | List reminders that are due or can be done now, pick one, do it in its unit, tick it off | `references/pickup.md` |
 | `setup` | Get a Mac ready: link the skill, folders, `orbit.yaml`, sync job, Calendar/Reminders access and calendars, then `--check` | `references/setup.md`, `references/config.md` |
 
 ## Scripts
@@ -84,7 +84,8 @@ git repo.
 | `scripts/ek_untracked.py` | Reads Apple Calendar for `untracked`, the intake check and the series catch-up, through the push job; run by `ek_put.py`, not by hand |
 | `scripts/ek_split.py` | The Apple side of `ek_put.py split` and `roll`: backs a series up, makes its single events, removes the series, expands a rule; answered by the push job (or in the daily reverse job), run by `ek_put.py`, not by hand |
 | `scripts/place.py` | The place book (`places_vocab`): `find` (book, series, places already used), `resolve` (Apple Maps, read-only), `add`, `show`. Look a place up before writing an event (`references/ek.md`, "Places") |
-| `scripts/ek_list.py` | Read-only list of open reminders: `list`, `all`, `find`, `show` |
+| `scripts/ek_list.py` | Read-only list of open reminders: `list`, `all`, `state <state>`, `find`, `show` |
+| `scripts/ek_states.py` | Gives states to reminders written before there were any: `plan` (read-only list with a first guess), `apply <file> [--dry-run]` (`references/reminder-states.md`, section 6) |
 | `scripts/ek_sync.py` | The sync loop; run by `ek_put.py` and the periodic job, not by hand |
 | `scripts/filing.py` | Inbox bookkeeping: `index`, `lookup`, `check`, `record`, `log` |
 | `scripts/subscriptions.py` | Keep / read / unsubscribe decisions on list mail: `check`, `record`, `list`, `expire` (To Read: read or 14 days) (`references/mail.md`) |
@@ -107,6 +108,7 @@ id. Never edit a ledger file directly.
 | Logging work | `references/log.md` |
 | A recorded meeting: recording, reading text, to-dos, calendar event | `references/standards/meetings.md` |
 | Sweeping the mailbox | `references/mail.md` |
+| A reminder's state: what each holds, choosing one, the five lists, switching old reminders over | `references/reminder-states.md` |
 | Picking up a reminder | `references/pickup.md` |
 | Every config key | `references/config.md` |
 | CLAUDE.md files, closeout, backup, security, books, figures, typography, samples | `references/standards/README.md` |

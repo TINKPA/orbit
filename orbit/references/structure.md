@@ -144,7 +144,7 @@ A project and an area are the same unit with the same shell:
 ├── notes/             # dated records: YYYY-MM-DD_<kind>_<topic>.md
 ├── admin/
 │   ├── calendar.html  # events and dated records (synced to Calendar)
-│   ├── reminder.html  # dated to-dos (synced to Reminders)
+│   ├── reminder.html  # to-dos, dated or not (synced to Reminders)
 │   └── people.html    # who is involved (only once anyone else is)
 └── code/ docs/ ...    # content folders, grown as needed, declared in CLAUDE.md
 ```

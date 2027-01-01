@@ -3,8 +3,8 @@
 
 Asks macOS for Calendar and Reminders access (the first run shows the two
 system permission dialogs; the person at the Mac answers them), then checks
-that every calendar named in orbit.yaml and the Reminders list exist.
-With --create, missing ones are made in the default account.
+that every calendar named in orbit.yaml, the Reminders list and the state
+lists exist. With --create, missing ones are made in the default account.
 
 Needs a Python that imports EventKit; setup.py runs it through the
 interpreter orbit_config.sync_python() picks (uv adds pyobjc on the fly).
@@ -39,8 +39,13 @@ def main(argv=None):
     from ek_sync import _ek       # access plumbing shared with the sync loop
 
     missing = 0
+    # made when missing: the calendars, the default list and the lists that
+    # only reminder_states names (the owner's own, one per state)
+    own_lists = [cfg.reminder_list] + [
+        n for n in cfg.allowed_reminder_lists
+        if n not in cfg.named_reminder_lists]
     wanted = [("events", EVENT, sorted(set(cfg.calendars.values()))),
-              ("reminders", REMINDER, [cfg.reminder_list])]
+              ("reminders", REMINDER, own_lists)]
     for entity, etype, names in wanted:
         store, EventKit, _spin = _ek(entity)
         emit(step="access", entity=entity, ok=True)
@@ -48,7 +53,7 @@ def main(argv=None):
         if etype == REMINDER:
             # data-list targets are the user's own (often shared) lists:
             # reported when missing, never created
-            for name in cfg.allowed_reminder_lists[1:]:
+            for name in cfg.named_reminder_lists[1:]:
                 ok = name in have
                 emit(step="exists" if ok else "missing", entity=entity,
                      name=name, ok=ok, **({} if ok else {

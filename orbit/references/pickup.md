@@ -1,6 +1,7 @@
-# Pickup: do a due reminder in a fresh session
+# Pickup: do a reminder in a fresh session
 
-Use when the user says "what's due today", "work on today's reminders",
+Use when the user says "what's due today", "what can I do now", "work on
+today's reminders",
 "/ek", pastes an `ek:<id>` or a reminder title, or names a reminder to work on.
 
 A reminder is an issue: its title says what to do, its body gives background,
@@ -19,8 +20,9 @@ read-only, over every unit's `admin/reminder.html` under the homes in
 
 ```bash
 ek_list.py list          # open reminders due today or overdue (default)
+ek_list.py state next    # what can be done now and has no day; also waiting, someday, …
 ek_list.py find <words>  # match id, title or unit; also takes a pasted title or ek:<id>
-ek_list.py all           # every open reminder, soonest first
+ek_list.py all           # every open reminder, soonest first, undated last
 ek_list.py show <id>     # one reminder: unit, ledger, due, body
 ```
 
@@ -72,15 +74,22 @@ Record progress so a later session can continue:
 - **Any progress**: log it into the unit's calendar per `references/log.md`.
 - **Done**: `EK set <id> data-completed=YYYY-MM-DD`. Not done until `EK`
   reports `ok: true` for the id; sync then ticks it off in Reminders.
-- **Partly done, follow up later** (waiting on a reply): do not tick it. Either
-  - reschedule: `EK get <id>`, change `data-due` and the alarm with it
-    (`data-alarms`, one `absoluteDate` at the new due moment), and `EK put
-    <ledger>` the whole div on stdin; then `EK append <id>` a paragraph on
-    the new state. A put on stdin needs no quoting; a JSON value given to
-    `EK set` over ssh loses its quotes unless the whole remote command is
-    one quoted string, and `set` refuses what arrives broken. Or
-  - complete it and `EK put` a new follow-up reminder
-    (`<prefix>-<action>-<newdate>`) when the next action differs.
+- **Partly done, now someone else's move** (waiting on a reply, a
+  delivery, an approval): do not tick it. `EK set <id> data-state=waiting
+  data-alarms='[]'`, and `EK append <id>` a paragraph on what was sent and
+  to whom. Its date, if it keeps one, is the day to ask again; with no
+  such day add `data-due=null`. When the reply comes it goes back to
+  `next` (or gets its real day) the same way
+  (`references/reminder-states.md`, "Changing state"). Or complete it and
+  `EK put` a new follow-up reminder (`<prefix>-<action>-<date>`) when the
+  next action differs.
+- **Partly done, a new day**: `EK get <id>`, change `data-due` and the
+  alarm with it (`data-alarms`, one `absoluteDate` at the new due moment),
+  and `EK put <ledger>` the whole div on stdin; then `EK append <id>` a
+  paragraph on where it stands. A put on stdin needs no quoting; a JSON
+  value given to `EK set` over ssh loses its quotes unless the whole
+  remote command is one quoted string, and `set` refuses what arrives
+  broken.
 - **Blocked**: `EK append <id>` a paragraph saying where it is stuck; leave the
   status alone.
 

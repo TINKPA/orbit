@@ -2663,6 +2663,9 @@ class ListReminder:
     def alarms(self):
         return []
 
+    def dueDateComponents(self):
+        return None
+
     def isCompleted(self):
         return False
 

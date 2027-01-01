@@ -3,7 +3,7 @@
 ek is Orbit's bridge between plain-HTML ledgers and Apple's Calendar and
 Reminders. Every home (a project or an area) keeps two hand-readable ledgers;
 a sync loop pushes their entries to Apple and pulls back what the user changes
-on the phone (reminder ticks, event drags). The ledger is the record; Apple is the alarm clock.
+on the phone (reminder ticks and due dates, event drags). The ledger is the record; Apple is the alarm clock.
 
 Scripts: `scripts/ek_put.py` (the only writer of ledgers) and
 `scripts/ek_sync.py` (the sync loop). Settings come from
@@ -112,7 +112,7 @@ part of the title and pushed as the calendar title.
 | Attribute | Value | Notes |
 |---|---|---|
 | `id` | `home-slug-yyyymmdd` | Required. See section 3 |
-| `data-due` | `{"year":…,"month":…,"day":…,"hour":…,"minute":…}` or `null` | JSON date components; hour/minute optional. Explicit `null` clears an existing due date; omission leaves it unchanged |
+| `data-due` | `{"year":…,"month":…,"day":…,"hour":…,"minute":…}` or `null` | JSON date components; hour/minute optional. Explicit `null` clears an existing due date; omission leaves it unchanged. A date changed in the Reminders app is read back (section 5) |
 | `data-alarms` | `[{"absoluteDate":"2026-09-15T23:59:00-07:00"}]` or `[]` | For a dated reminder, exactly one alarm at the due moment. Explicit `[]` clears alarms; more alarms hijack the displayed time |
 | `data-priority` | `1` / `5` / `9` | High / medium / low |
 | `data-list` | `Family` | Optional. The Reminders list, one of `reminder_lists`; absent means `reminder_list` (section 6) |
@@ -272,13 +272,48 @@ Use for each:
   the div (`completed`).
 - Whichever side changes first wins. Completion only moves forward:
   re-putting a div with an empty `data-completed` does not reopen it.
-- **Only the tick comes back from a reminder.** A new due date, an untick
-  or an edit made in the Reminders app is not read back, and the next push
-  sets the ledger's values again. Reschedule (`data-due` together with its
-  alarm), reopen or retire a reminder through `ek_put.py`.
+- **The tick and the due date come back from a reminder, nothing else.**
+  A new title or an untick made in the Reminders app is not read back, and
+  the next push sets the ledger's title again. Rename, reopen or retire a
+  reminder through `ek_put.py`.
 - A reminder deleted in the Reminders app (or moved to a list ek does not
   watch) is reported as `reminder-missing` and not recreated. Retire it with
   `data-deleted`, or put it again under a new id.
+
+### Reminder due dates (Apple is authoritative)
+
+For an existing reminder whose div carries `data-due` (a date or `null`),
+the Reminders app owns the due date. Change it there; the next reverse run
+or push writes it into the div (`reverse-update`, `kind: reminder`):
+`data-due`, and with it `data-alarms`, again exactly one alarm at the new
+due moment. A due date made day-only or removed in the app loses the alarm
+(`data-alarms="[]"`); a removed one is written as `data-due="null"`, and a
+date given in the app to a `null` reminder is written with its alarm.
+Relative alarms, and a timed reminder kept without an alarm, stay as
+written. `data-due` names no zone: a due date set in another time zone is
+written as the sync host's wall-clock time for the same moment.
+
+A div that leaves `data-due` out is outside this: the push leaves the date
+in Reminders alone (section 2), and none is read into the div.
+
+Only the due date is watched. An alarm changed by itself in the app is not
+read back, and the next push sets the ledger's alarm again. A reminder
+ticked in the app gives its tick, not its due date.
+
+A write through `ek_put.py` decides instead, for that one id, as for an
+event: a `put` of a new reminder, a `put` or `set` that changes `data-due`
+or `data-alarms`, or `ek_put.py sync <id>`. The next push sends the ledger's
+due date for that id (`data-due=null` takes the due date off in Reminders);
+until then reverse runs leave the id alone (`reverse-hold`). A `put` that
+changes only the title or body, a `set` of another field, and `append` leave
+the due date in Reminders standing. The ids share the events'
+`push-pending.json`, and its fallback: without a usable file the ledger wins
+on every reminder too.
+
+Reschedule a reminder through `ek_put.py` (`data-due` together with its
+alarm) or in the Reminders app, never by editing the file: the next run
+reads Apple's date over a hand edit. The lock and the bulk route below
+apply to `data-due` as they do to event times.
 
 ### Event times (Apple is authoritative)
 
@@ -832,8 +867,8 @@ direct; `status` on the sync host reports a stalled member outbox.
 
 | Mode | Direction | Trigger |
 |---|---|---|
-| `--reverse-only` | Apple to ledger: completions, dragged event times | Periodic job, every 30 min and at login |
-| `--push` | Ledger to Apple: create, update, complete, delete; the ledger wins on the event fields only for ids written since the last push, other events' drags are read back | On demand only: started by `ek_put.py` after each write |
+| `--reverse-only` | Apple to ledger: completions, changed reminder due dates, dragged event times | Periodic job, every 30 min and at login |
+| `--push` | Ledger to Apple: create, update, complete, delete; the ledger wins on the event fields and on a reminder's due date only for ids written since the last push, other events' drags and reminders' new due dates are read back | On demand only: started by `ek_put.py` after each write |
 | (none) | Reverse, then push | Manual full run |
 | `--lock` / `--unlock` | Hold reverse runs during a hand edit | By hand |
 
@@ -842,8 +877,8 @@ question answers it and pushes nothing (`run: ok, mode: list`). The first
 `--reverse-only` run of each day also runs the series catch-up and `roll`
 (section 7, "Series").
 
-The reverse half must be periodic: a tick on the phone or a drag in Calendar
-has no agent behind it. The push half is kicked by whoever wrote, so it never
+The reverse half must be periodic: a tick or a new due date on the phone, or
+a drag in Calendar, has no agent behind it. The push half is kicked by whoever wrote, so it never
 waits for a timer. The periodic half is a launchd job (`scripts/setup.py`
 prints or installs it). By default `ek_put.py` runs the push as a child
 process; if `push_job` is set (needed when the writer has no Calendar /
@@ -891,9 +926,9 @@ Loop actions worth knowing when a verdict is not clean:
 |---|---|
 | `wrong-ledger` | Div in the wrong ledger; not synced |
 | `duplicate-id` | Same id in two ledgers; neither synced |
-| `reverse-update` | Apple's start/end/calendar written back into the div |
+| `reverse-update` | Apple's start/end/calendar written back into the div; with `kind: reminder`, the due date and its alarm. `ok: false` on a reminder: the div could not be written, and the due date in Reminders was left as it is |
 | `reverse-hold` | Not written back: the id was written through `ek_put` and its push decides |
-| `push-state` | `fallback`: no usable push state, the ledger won on every event; `settled`: ids sent and cleared |
+| `push-state` | `fallback`: no usable push state, the ledger won on every event and reminder; `settled`: ids sent and cleared |
 | `reverse-missing` | Event gone from Apple; not recreated, div untouched. `audit` lists the ids of the last finished reverse run as a `gone-from-calendar` note |
 | `reminder-missing` | Reminder with a stored uid gone from Apple; not recreated |
 | `reverse-conflict` | Id matches several Apple events; nothing written, a human must choose |

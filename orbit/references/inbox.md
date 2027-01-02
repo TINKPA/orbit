@@ -107,7 +107,9 @@ uv run scripts/filing.py lookup --origin ID   # same item, other bytes (e.g. a m
   with the existing `mf_id`; do not upload again.
 - **Near duplicate** (same identifiers, different bytes: a rescan, a newer
   version): a question for the user, not a guess. Also grep the Vault by
-  date + entity and by identifiers, which the hash cannot see.
+  date + entity and by identifiers, which the hash cannot see. Exception:
+  a true-size scan of a card, passport, visa or register replaces the
+  older picture of it (`references/standards/scans.md`).
 
 ### 6 · place
 

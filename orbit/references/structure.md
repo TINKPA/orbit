@@ -248,6 +248,7 @@ These hold for every person and script touching the tree.
   and becomes a question to the owner. There is no holding or "to review"
   folder.
 - **Vault files are not edited.** Rename only to fix a VNS violation;
-  never change contents.
+  never change contents. The one exception is the picture of a card,
+  passport, visa or register (`references/standards/scans.md`).
 - **No personal data in CLAUDE.md files.** Use placeholders; identifiers
   live in the owner's private stores, read on demand.

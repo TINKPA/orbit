@@ -14,7 +14,10 @@ working copies stay in the project or area that produces them.
 
 - **Immutable.** A Vault file is an artifact. Never edit, re-save, re-scan,
   compress or annotate it. A corrected version is a new file with its own
-  date; the old one stays.
+  date; the old one stays. One exception: the picture of a card,
+  passport, visa or register. It is brought to the true-size form of
+  `references/standards/scans.md`, and a true-size scan of the same item
+  replaces an older scan or photo of it; the old file goes to the Trash.
 - **One copy.** Projects and areas link to Vault files; they never copy them.
 - **No root clutter.** Every file sits at least two levels down
   (`<Domain>/<Subfolder>/file`). Nothing directly in `00_Vault/` or a domain
@@ -129,7 +132,8 @@ YYYY-MM-DD_Category_Entity_description.ext
   invent one. A scan date is not the document's date.
 - **Precedent beats vocabulary.** If the target folder already names this
   kind of document one way, follow it.
-- Suffixes are allowed only where this file defines them (§5).
+- Suffixes are allowed only where defined: translations (above), §5, and
+  `references/standards/scans.md` (`_pages`, `_NN_<what is on it>`).
 
 **Allowed exceptions** (not VNS, and `scripts/fs_lint.py` accepts them):
 
@@ -154,7 +158,7 @@ fix the rest from evidence, recording each rename in a path map.
 Examples (synthetic):
 
 ```text
-2026-03-15_Passport_Doe_Jane_renewal.pdf
+2026-03-15_Passport_Doe_Jane_renewal.png
 2025-09-01_Contract_ExampleProperties_apartment_lease.pdf
 2026-04-10_TaxForm_IRS_2025_federal_return.pdf
 2026-05-20_Transcript_StateUniversity_ms_final.pdf

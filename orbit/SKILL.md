@@ -111,6 +111,7 @@ id. Never edit a ledger file directly.
 | A reminder's state: what each holds, choosing one, the five lists, switching old reminders over | `references/reminder-states.md` |
 | Picking up a reminder | `references/pickup.md` |
 | Every config key | `references/config.md` |
+| Scanning or converting an ID card, passport, visa or register | `references/standards/scans.md` |
 | CLAUDE.md files, closeout, backup, security, books, figures, typography, samples | `references/standards/README.md` |
 | Templates for a new unit | `references/templates/` |
 | A worked example tree | `examples/tree/` |
